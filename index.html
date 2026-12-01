@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>가즈아!!</title>
+<meta name="description" content="거래대금 상위 100 종목 중 이평선 정배열 종목 강세일지">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/favicon-64.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="가즈아!!">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0C2340">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="hero">
+  <div class="brand"><img src="icons/icon.svg" alt="" width="44" height="44"><h1>가즈아!!</h1></div>
+  <p id="summary" class="summary">불러오는 중…</p>
+</header>
+<main class="app">
+  <section class="stats">
+    <div class="stat"><span>검사 종목</span><b id="s-scan">-</b></div>
+    <div class="stat g"><span>완전 정배열</span><b id="s-al">-</b></div>
+    <div class="stat y"><span>정배열 직전</span><b id="s-near">-</b></div>
+  </section>
+
+  <section class="card cal">
+    <div class="calhead">
+      <button id="prev" aria-label="이전 달">‹</button>
+      <select id="year" aria-label="연도"></select>
+      <select id="month" aria-label="월"></select>
+      <button id="next" aria-label="다음 달">›</button>
+    </div>
+    <div class="grid dow"><span>일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span></div>
+    <div id="days" class="grid"></div>
+    <p class="legend"><i class="chip g">n</i> 정배열 <i class="chip y">n</i> 정배열 직전</p>
+  </section>
+
+  <h2 id="dayTitle" class="daytitle"></h2>
+  <div id="lists"></div>
+
+  <section class="card">
+    <h3>날짜별 기록</h3>
+    <div id="chart" class="chart"></div>
+  </section>
+
+  <footer class="foot">
+    <p><b>기준</b> 코스피+코스닥 거래대금 상위 100 (ETF·ETN·스팩·우선주 제외), 종가 기준 5·20·60·100·200일 단순이동평균.</p>
+    <p><span class="dot g"></span>정배열: 종가 &gt; 5 &gt; 20 &gt; 60 &gt; 100 &gt; 200일선 · <span class="dot y"></span>정배열 직전: 200일선만 아직 위 · <span class="dot s"></span>단기 정배열: 신규상장이라 장기선 없음 · <b>추세 시작</b>: 정배열이 10거래일 안에 완성되고 20·60일선 우상향.</p>
+    <p>2026-12-01 이전 일부 기록은 120·240일선 기준입니다.</p>
+    <p class="warn">기술적 분류일 뿐 매수 추천이 아닙니다.</p>
+  </footer>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
