@@ -77,7 +77,7 @@
       <span class="st-meta">${esc(r.market)} · ${esc(r.code)}${r.rank ? ` · ${r.rank}위` : ''}</span></div>
       <div class="sector">${esc(r.sector)}</div>
       <div class="nums">
-        <div><span>거래대금</span><b>${fmt(r.amount_eok)}억</b>${dd(r.amount_date)}</div>
+        <div><span>거래대금</span><b>${fmt(r.amount_eok)}억</b>${r.amount_estimated ? '<em> 추정</em>' : ''}${dd(r.amount_date)}</div>
         <div><span>거래량</span><b>${fmt(r.volume)}</b>${dd(r.volume_date)}</div>
         <div><span>종가</span><b>${fmt(r.close)}</b>${dd(r.price_date)}</div>
       </div>${track(r)}</article>`;

@@ -8,6 +8,6 @@
   - `python3 screener.py` 오늘(휴장이면 HOLIDAY, 종료코드 3) / `python3 screener.py latest` 최근 거래일
 - `docs/`: 앱 화면 (gh-pages 브랜치로 배포)
 - 매일 갱신 절차: `DAILY.md` (평일 16:20 KST 예약 작업)
-- 2026-12-01 이전 일부 기록은 120·240일선 기준
+- `backfill.py 시작일 종료일`: 과거 날짜 채우기 (거래대금은 OHLC 평균×거래량 추정). 2026년 11월분을 이걸로 채움
 
 기술적 분류일 뿐 매수 추천이 아닙니다.
