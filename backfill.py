@@ -16,14 +16,14 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import screener as s  # noqa: E402
 
-BARS = 330
+BARS = 520                        # 연초부터 채울 때도 200일선이 나오도록
 
 
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     force = "--force" in sys.argv
     start, end = args[0], args[1]
-    days = [d for d in sorted(s.fchart("KOSPI", 60)) if start <= d <= end]
+    days = [d for d in sorted(s.fchart("KOSPI", 300)) if start <= d <= end]
 
     jp, sp = s.DATA / "journal.json", s.DATA / "scans.json"
     journal = json.loads(jp.read_text(encoding="utf-8"))["rows"]

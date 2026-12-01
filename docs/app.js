@@ -88,7 +88,6 @@
     const secs = [['정배열', '완전 정배열', 'g'], ['정배열 직전', '정배열 직전', 'y'], ['단기 정배열', '단기 정배열 (신규상장)', 's']];
     $('lists').innerHTML = secs.map(([st, title, c]) => {
       const rs = rows.filter((r) => r.status === st).sort((a, b) => b.amount_eok - a.amount_eok);
-      if (st === '단기 정배열' && !rs.length) return '';
       return `<section class="sec"><h3><span class="dot ${c}"></span>${title} <span class="cnt">${rs.length}</span></h3>${rs.length ? rs.map(card).join('') : '<p class="none">해당 종목 없음</p>'}</section>`;
     }).join('');
   }
