@@ -8,7 +8,7 @@
   추세 시작     정배열이 최근 10거래일 안에 처음 완성 + MA20·MA60이 5거래일 전보다 높음
 그 외 종목은 저장하지 않는다.
 
-제외: ETF·ETN, 스팩, 우선주
+제외: ETF·ETN, 스팩 (우선주는 포함)
 데이터: 네이버 증권. 장 마감(15:31) 뒤에 돌리면 분봉 15:30 봉으로 정규장 종가·거래량을 쓴다
         (16:00 이후 네이버 현재가에는 시간외 단일가가 섞이기 때문).
 결과: docs/data/journal.json, scans.json (같은 날짜는 교체, 새 날짜는 추가)
@@ -130,13 +130,11 @@ def listing():
 
 
 def excluded(s):
-    name, code = s["stockName"], s["itemCode"]
+    name = s["stockName"]
     if s.get("stockEndType") != "stock":
         return True                                   # ETF·ETN 등
     if "스팩" in name or "SPAC" in name.upper():
         return True
-    if code[-1] != "0" or re.search(r"우[A-C]?$|\(전환\)$", name):
-        return True                                   # 우선주
     return False
 
 
@@ -264,7 +262,7 @@ def main():
     aligned = sum(r["status"] == "정배열" for r in rows)
     near = sum(r["status"] == "정배열 직전" for r in rows)
     short = sum(r["status"] == "단기 정배열" for r in rows)
-    note = ("네이버 증권 기준, 코스피+코스닥 거래대금 상위 100(ETF·ETN·스팩·우선주 제외), "
+    note = ("네이버 증권 기준, 코스피+코스닥 거래대금 상위 100(ETF·ETN·스팩 제외, 우선주 포함), "
             f"이평선 5·20·60·100·200일{'' if after_close else ' · 장중 값'}")
 
     DATA.mkdir(parents=True, exist_ok=True)
