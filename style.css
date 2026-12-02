@@ -127,3 +127,4 @@ details.eps summary{cursor:pointer;font-weight:700;font-size:14px;padding:4px 0;
 .lagtbl th,.lagtbl td{padding:5px 4px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums}
 .lagtbl th:first-child,.lagtbl td:first-child{text-align:left}
 .lagtbl th{font-size:11px;color:var(--mute);font-weight:400}
+.lagtbl tr.strong td{font-weight:700;background:var(--soft)}
