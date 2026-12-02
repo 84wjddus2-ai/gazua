@@ -4,7 +4,8 @@
 분류 (종가 기준 단순이동평균 5·20·60·100·200일):
   정배열        종가 > MA5 > MA20 > MA60 > MA100 > MA200
   정배열 직전   MA200만 빼면 정배열인데 MA200이 아직 MA100 위에 있음
-  정배열 직전(기타)  종가>MA5>MA20은 지키고, MA20·60·100 중 하나만 제자리를 벗어남(예: 60일선만 아래에 처짐)
+  정배열 직전(기타)  종가>MA5, MA200은 맨 아래 제자리, MA5·20·60·100 중 1~2개만 제자리를 벗어남
+                     (예: 60일선만 아래, 5·20일선이 아직 60일선 아래). 단 5·20일선이 '위'에 남은 경우(꺾이는 눌림)는 제외
   단기 정배열   상장 기간이 짧아 MA200이 없고 종가 > MA5 > MA20 > MA60 (> MA100, 있으면)
   추세 시작     정배열이 최근 10거래일 안에 처음 완성 + MA20·MA60이 5거래일 전보다 높음
 그 외 종목은 저장하지 않는다.
@@ -182,19 +183,46 @@ def classify(c, m):
             return "정배열", None
         if chain(full[:5]) and m[200] > m[100]:
             return NEAR, "200일선 위"
-        # 정배열 직전(기타): 종가>5일선>20일선은 지키고, 20·60·100일선 중 하나만 제자리를 벗어남
-        if not chain(full[:3]):
+        # 정배열 직전(기타): 종가>5일선이고 200일선은 맨 아래 제자리, 5·20·60·100일선 중 1~2개만 제자리를 벗어남
+        if c <= m[5]:
             return None, None
-        cands = [i for i in (2, 3, 4) if chain(full[:i] + full[i + 1:])]
-        if not cands:
+        lv = level(c, m)
+        if not lv:
             return None, None
-        names = [None, 5, 20, 60, 100, 200]
-        if len(cands) == 2:
-            return NEAR2, f"{names[cands[0]]}·{names[cands[1]]}일선 역전"
-        i = cands[0]
-        return NEAR2, f"{names[i]}일선 {'위' if full[i] > full[i - 1] else '아래'}"
+        return NEAR2, lag_text(c, m, lv)
     short = [c, m[5], m[20], m[60]] + ([m[100]] if m[100] else [])
     return (SHORT, None) if chain(short) else (None, None)
+
+
+def level(c, m, any_side=False):
+    """200일선은 제자리(맨 아래)에 두고, 5·20·60·100 중 몇 개를 빼야 종가>나머지 이평선 순서가 되는지.
+    1~2개면 그 빼야 하는 선들(튜플), 0개(정배열)·3개 이상·200일선 이탈이면 None"""
+    from itertools import combinations
+    if m[200] is None:
+        return None
+    for k in (1, 2):
+        for drop in combinations((5, 20, 60, 100), k):
+            if not chain([c] + [m[n] for n in (5, 20, 60, 100) if n not in drop] + [m[200]]):
+                continue
+            # 5·20일선이 제자리보다 '위'에 남은 건 고점에서 꺾이는 눌림이라 제외 (아래에서 따라 올라오는 경우만)
+            if not any_side and any(n in (5, 20) and side(c, m, drop, n) == "위" for n in drop):
+                continue
+            return drop
+    return None
+
+
+def side(c, m, drop, n):
+    keep = [("c", c)] + [(k, m[k]) for k in (5, 20, 60, 100) if k not in drop]
+    upper = [v for k, v in keep if k == "c" or k < n][-1]
+    return "위" if m[n] > upper else "아래"
+
+
+def lag_text(c, m, drop):
+    """빠진 선이 제자리보다 위인지 아래인지: '60일선 아래', '5·20일선 아래', '20일선 위·60일선 아래'"""
+    words = [(n, side(c, m, drop, n)) for n in drop]
+    if len({w for _, w in words}) == 1:
+        return "·".join(str(n) for n, _ in words) + f"일선 {words[0][1]}"
+    return "·".join(f"{n}일선 {w}" for n, w in words)
 
 
 def analyze(closes):

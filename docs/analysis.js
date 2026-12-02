@@ -41,12 +41,12 @@
     const via = kind === 'short' && e.near_date ? ` · ${md(e.near_date)} 직전` : '';
     return `<div class="ep"><div class="nm">${esc(e.name)}<small>${esc(e.market)} · ${esc(e.sector)}</small></div>
       <div class="rt ${cls(e.ret)}">${sign(e.ret)}</div>
-      <div class="dt">${e.lag ? `${esc(e.lag)} · ` : ''}${md(e.start)} → ${md(e.end)} · ${e.days}거래일${via}${e.fail_stage ? ` · ${e.fail_stage} 단계에서 하락` : ''}</div>
+      <div class="dt">${e.lag ? `${esc(e.lag)} · ` : ''}${md(e.start)} → ${md(e.end)} · ${e.days}거래일${e.logged && e.logged !== e.start ? ` · 상위100 첫 기록 ${md(e.logged)}` : ''}${via}${e.fail_stage ? ` · ${e.fail_stage} 단계에서 하락` : ''}</div>
       <div class="ex">${extra}</div></div>`;
   }
 
   function lists(eps, kind) {
-    const groups = [['success', '정배열 도달', 'g'], ['fail', kind === 'short' ? '하락 (5일선 < 20일선)' : '직전 단계에서 하락 (5일선 < 20일선)', 'b'], ['ongoing', '진행 중', 'n']];
+    const groups = [['success', '정배열 도달', 'g'], ['fail', kind === 'short' ? '하락 (5일선 < 20일선)' : kind === 'near2' ? '직전 단계에서 하락 (어긋난 선 3개 이상 / 200일선 이탈)' : '직전 단계에서 하락 (5일선 < 20일선)', 'b'], ['ongoing', '진행 중', 'n']];
     return groups.map(([r, title, c]) => {
       const rs = eps.filter((e) => e.result === r).sort((a, b) => b.start.localeCompare(a.start));
       if (!rs.length) return '';
@@ -56,8 +56,15 @@
 
   function near(d, el = 'an-near', title = '정배열 직전 → 정배열', sub = '200일선만 위에 남은 종목이 완전 정배열로 넘어갔는지') {
     const s = d.summary;
-    const lag = s.by_lag ? `<table class="lagtbl"><tr><th>어긋난 선</th><th>사례</th><th>도달</th><th>하락</th><th>도달률</th></tr>${Object.entries(s.by_lag).sort((x, y) => y[1].total - x[1].total).map(([k, v]) =>
-      `<tr><td>${esc(k)}</td><td>${v.total}</td><td>${v.success}</td><td>${v.fail}</td><td>${v.success + v.fail ? Math.round(v.success / (v.success + v.fail) * 100) + '%' : '-'}</td></tr>`).join('')}</table>` : '';
+    const tr = (k, v, strong) => `<tr${strong ? ' class="strong"' : ''}><td>${esc(k)}</td><td>${v.total}</td><td>${v.success}</td><td>${v.fail}</td><td>${v.success + v.fail ? Math.round(v.success / (v.success + v.fail) * 100) + '%' : '-'}</td></tr>`;
+    let lag = '';
+    if (s.by_lag) {
+      const all = Object.entries(s.by_lag).sort((x, y) => y[1].total - x[1].total), top = all.slice(0, 8), rest = all.slice(8);
+      const etc = rest.reduce((a, [, v]) => ({total: a.total + v.total, success: a.success + v.success, fail: a.fail + v.fail}), {total: 0, success: 0, fail: 0});
+      lag = `<table class="lagtbl"><tr><th>어긋난 선</th><th>사례</th><th>도달</th><th>하락</th><th>도달률</th></tr>
+        ${Object.entries(s.by_count || {}).sort().map(([k, v]) => tr(k, v, true)).join('')}
+        ${top.map(([k, v]) => tr(k, v)).join('')}${rest.length ? tr(`그 외 ${rest.length}가지`, etc) : ''}</table>`;
+    }
     $(el).innerHTML = `<h3>${title}</h3><p class="sub">${sub}</p>
       ${tiles([['도달률', dash(s.success_rate), '%'], ['도달까지 (중앙값)', dash(s.days_success_median), '거래일'],
         ['도달 시 평균 수익률', sign(s.ret_success_avg)], ['하락 시 평균 수익률', sign(s.ret_fail_avg)],
@@ -121,7 +128,7 @@
       const r = await fetch(`data/transitions.json?ts=${Date.now()}`, {cache: 'no-store'});
       const d = await r.json();
       $('an-asof').textContent = `${d.start} ~ ${d.asof} 기록 기준`;
-      near({...d.near, after: d.after_days}); near({...d.near2, after: d.after_days, kind: 'near2'}, 'an-near2', '정배열 직전(기타) → 정배열', '20·60·100일선 중 하나만 자리가 어긋난 종목이 완전 정배열로 넘어갔는지'); short(d.short); hold(d.runs); loaded = true;
+      near({...d.near, after: d.after_days}); near({...d.near2, after: d.after_days, kind: 'near2'}, 'an-near2', '정배열 직전(기타) → 정배열', '200일선은 제자리, 5·20·60·100일선 중 1~2개가 어긋난 종목이 완전 정배열로 넘어갔는지'); short(d.short); hold(d.runs); loaded = true;
     } catch (e) { $('an-near').textContent = '분석 데이터를 불러오지 못했습니다.'; }
   }
 })();

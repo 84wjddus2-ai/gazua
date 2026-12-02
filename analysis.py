@@ -4,9 +4,11 @@
 일지(journal.json)에 '정배열 직전' 또는 '단기 정배열'로 처음 기록된 날을 출발점으로 잡고,
 그 뒤 종목의 매일 이평선 상태를 일봉 전체로 추적한다(거래대금 상위 100에서 빠진 날도 추적).
 
-  직전 → 정배열   (정배열 직전 = 200일선만 위, 정배열 직전(기타) = 20·60·100일선 중 하나만 어긋남 — 따로 집계)
+  직전 → 정배열   (정배열 직전 = 200일선만 위, 정배열 직전(기타) = 200일선은 제자리에 5·20·60·100일선 중 1~2개 어긋남 — 따로 집계)
+                  출발일: 그 상태가 끊김 없이 시작된 날 (거래대금 상위 100에 기록되기 전이라도)
                   성공: 정배열(종가>5>20>60>100>200) 도달
-                  하락: 정배열 전에 5일선이 20일선 아래로 내려감(데드크로스) = 직전 단계에서 다시 하락
+                  하락: (정배열 직전) 정배열 전에 5일선이 20일선 아래로 내려감(데드크로스)
+                        (직전(기타)) 정배열 전에 구조가 더 무너짐 = 어긋난 선이 3개 이상이거나 200일선 이탈(대개 종가가 60일선 아래)
                   진행 중: 아직 둘 다 아님
   단기 → 직전 → 정배열 (신규상장)
                   직전 도달 / 정배열 도달 / 하락(5일선<20일선, 어느 단계에서 꺾였는지 표시) / 진행 중
@@ -21,6 +23,7 @@
 사용: python3 analysis.py
 """
 import json
+import re
 import statistics as st
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -42,12 +45,17 @@ def series(chart, end):
         pre.append(pre[-1] + x)
     ma = {n: [(pre[i + 1] - pre[i + 1 - n]) / n if i + 1 >= n else None for i in range(len(c))] for n in s.MA_LIST}
     code_of = {"정배열": "정배열", s.NEAR: "직전", s.NEAR2: "직전2", s.SHORT: "단기"}
-    status = [code_of.get(s.classify(c[i], {n: ma[n][i] for n in s.MA_LIST})[0], "") for i in range(len(c))]
+    cls = [s.classify(c[i], {n: ma[n][i] for n in s.MA_LIST}) for i in range(len(c))]
+    status = [code_of.get(x[0], "") for x in cls]
+    lags = [x[1] for x in cls]
+    # 직전(기타) 구조가 살아 있는지: 정배열·직전이거나, 200일선 제자리 + 어긋난 선 1~2개 (종가>5일선 조건은 무시 = 하루 눌림 허용)
+    alive2 = [status[i] in ("정배열", "직전", "직전2") or bool(s.level(c[i], {n: ma[n][i] for n in s.MA_LIST}, any_side=True))
+              for i in range(len(c))]
     dead = [ma[5][i] is not None and ma[20][i] is not None and ma[5][i] < ma[20][i] for i in range(len(c))]
     # 이평선 배열(5>20>60>100>200)만 유지되는지 — 정배열 '유지' 판정용 (종가가 하루 5일선 밑으로 빠지는 건 무시)
     mach = [s.chain([ma[n][i] for n in s.MA_LIST]) for i in range(len(c))]
     amt = [round((chart[d]["o"] + chart[d]["h"] + chart[d]["l"] + chart[d]["c"]) / 4 * chart[d]["v"] / 1e8) for d in days]
-    return days, c, status, dead, mach, amt
+    return days, c, status, dead, mach, amt, alive2, lags
 
 
 def hold_from(j, mach):
@@ -134,7 +142,7 @@ def main():
     for (code, kind), dates in sorted(starts.items()):
         if not charts.get(code):
             continue
-        days, c, status, dead, mach, _ = series(charts[code], end)
+        days, c, status, dead, mach, _, alive2, lags = series(charts[code], end)
         idx = {d: i for i, d in enumerate(days)}
         name, market, sector = meta[code]
         free_from = ""                                   # 이전 사례가 끝난 날 이후만 새 사례
@@ -142,7 +150,17 @@ def main():
             if d0 <= free_from or d0 not in idx:
                 continue
             i0 = idx[d0]
-            ep = dict(code=code, name=name, market=market, sector=sector, start=iso(d0), start_close=int(c[i0]))
+            # 출발일 = 거래대금 상위 100에 처음 기록된 날이 아니라, 그 상태가 끊김 없이 시작된 날
+            if kind == s.NEAR:
+                while i0 > 0 and status[i0 - 1] == "직전" and days[i0 - 1] > free_from:
+                    i0 -= 1
+            elif kind == s.NEAR2:
+                while i0 > 0 and alive2[i0 - 1] and status[i0 - 1] not in ("정배열", "직전") and days[i0 - 1] > free_from:
+                    i0 -= 1
+                while status[i0] != "직전2":                # 눌림일(종가<5일선)로 시작하지 않게
+                    i0 += 1
+            ep = dict(code=code, name=name, market=market, sector=sector, start=iso(days[i0]), start_close=int(c[i0]),
+                      logged=iso(d0))
             near_day = None
             result, j = "ongoing", len(days) - 1
             for k in range(i0 + 1, len(days)):
@@ -151,7 +169,8 @@ def main():
                 if status[k] == "정배열":
                     result, j = "success", k
                     break
-                if dead[k]:
+                broke = (not alive2[k]) if kind == s.NEAR2 else dead[k]
+                if broke:
                     result, j = "fail", k
                     break
             ep.update(result=result, end=iso(days[j]), days=j - i0, ret=pct(c[i0], c[j]), last_close=int(c[j]))
@@ -166,7 +185,7 @@ def main():
                          for st_ in ("직전", "정배열")}
                 ep["later_near"], ep["later_full"] = later["직전"], later["정배열"]
             if kind == s.NEAR2:
-                ep["lag"] = next((r.get("lag") for r in journal if r["code"] == code and r["date"] == iso(d0) and r["status"] == kind), None)
+                ep["lag"] = lags[i0]
             if kind in (s.NEAR, s.NEAR2):
                 (near_eps if kind == s.NEAR else near2_eps).append(ep)
             else:
@@ -182,7 +201,7 @@ def main():
     for code, jd in sorted(full_dates.items()):
         if not charts.get(code):
             continue
-        days, c, status, dead, mach, amt = series(charts[code], end)
+        days, c, status, dead, mach, amt, _, _ = series(charts[code], end)
         name, market, sector = meta[code]
         for a, b, live in runs_of(days, c, status, mach):
             inside = {d: v for d, v in jd.items() if days[a] <= d <= days[b]}
@@ -239,9 +258,12 @@ def main():
     near_summary = with_hold(near_eps)
     near2_summary = with_hold(near2_eps)
     near2_summary["by_lag"] = {}
+    near2_summary["by_count"] = {}
     for e in near2_eps:
-        b = near2_summary["by_lag"].setdefault(e.get("lag") or "-", dict(total=0, success=0, fail=0, ongoing=0))
-        b["total"] += 1; b[e["result"]] += 1
+        e["lines"] = len(re.findall(r"\d+", e.get("lag") or ""))
+        for key, val in (("by_lag", e.get("lag") or "-"), ("by_count", f"어긋난 선 {e['lines']}개")):
+            b = near2_summary[key].setdefault(val, dict(total=0, success=0, fail=0, ongoing=0))
+            b["total"] += 1; b[e["result"]] += 1
     out = dict(asof=iso(end), start=min(r["date"] for r in journal), after_days=AFTER, big_eok=BIG,
                runs=dict(summary=run_sum(runs), big_summary=run_sum(big), big=big[::-1]),
                near=dict(summary=near_summary, episodes=near_eps),
