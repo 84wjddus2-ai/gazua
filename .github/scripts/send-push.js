@@ -1,0 +1,45 @@
+// docs/data 의 최신일 요약을 웹 푸시로 보낸다 (홈 화면 가즈아!! 앱 알림 + 아이콘 표시).
+// 비밀값: VAPID_PRIVATE_KEY, PUSH_SUBSCRIPTIONS(구독 JSON 하나 또는 [구독1, 구독2])
+const fs = require('fs');
+const webpush = require('web-push');
+
+const PUBLIC_KEY = fs.readFileSync('push_public_key.txt', 'utf8').trim();
+const { VAPID_PRIVATE_KEY, PUSH_SUBSCRIPTIONS } = process.env;
+if (!VAPID_PRIVATE_KEY || !PUSH_SUBSCRIPTIONS) {
+  console.log('VAPID_PRIVATE_KEY 또는 PUSH_SUBSCRIPTIONS 비밀값이 없어 알림을 건너뜁니다.');
+  process.exit(0);
+}
+webpush.setVapidDetails('https://84wjddus2-ai.github.io/gazua/', PUBLIC_KEY, VAPID_PRIVATE_KEY);
+
+const days = JSON.parse(fs.readFileSync('docs/data/days.json', 'utf8')).rows;
+const day = days[days.length - 1];
+const d = day.d;
+const rows = JSON.parse(fs.readFileSync(`docs/data/j/${d.slice(0, 7)}.json`, 'utf8')).rows.filter((r) => r.date === d);
+const names = (st, n = 4) => {
+  const rs = rows.filter((r) => r.status === st).sort((a, b) => (!!a.tracked - !!b.tracked) || b.amount_eok - a.amount_eok);
+  const list = rs.slice(0, n).map((r) => r.name + (r.trend_start ? '★' : ''));
+  return rs.length ? `${rs.length}(${list.join(', ')}${rs.length > n ? ' 외' : ''})` : '0';
+};
+let conv = [];
+try {
+  conv = JSON.parse(fs.readFileSync('docs/data/converge.json', 'utf8')).episodes.filter((e) => e.start === d).map((e) => e.name);
+} catch (e) { /* 수렴 데이터 없으면 생략 */ }
+const md = `${+d.slice(5, 7)}/${+d.slice(8, 10)}`;
+const parts = [`정배열 ${names('정배열')}`, `직전 ${names('정배열 직전', 3)}`, `직전(기타) ${day.n2}`];
+if (conv.length) parts.push(`수렴 시작 ${conv.slice(0, 3).join(', ')}`);
+const payload = JSON.stringify({ title: `가즈아!! · ${md} 정배열 일지`, body: parts.join(' · '), url: './', badge: 1, tag: `gazua-${d}` });
+
+let subs = JSON.parse(PUSH_SUBSCRIPTIONS);
+if (!Array.isArray(subs)) subs = [subs];
+(async () => {
+  let ok = 0;
+  for (const [i, sub] of subs.entries()) {
+    try {
+      const r = await webpush.sendNotification(sub, payload, { TTL: 60 * 60 * 12 });
+      ok++; console.log(`#${i + 1} 전송 ${r.statusCode}`);
+    } catch (e) {
+      console.log(`#${i + 1} 실패 ${e.statusCode || ''} ${e.body || e.message}`);
+    }
+  }
+  console.log(`보냄 ${ok}/${subs.length}: ${payload}`);
+})();

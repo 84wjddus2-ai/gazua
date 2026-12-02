@@ -1,6 +1,6 @@
 // 가즈아!! 서비스워커: 온라인이면 항상 최신 파일(network-first), 오프라인이면 마지막으로 받은 파일
-const C = 'gazua-v12';
-const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'analysis.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png'];
+const C = 'gazua-v13';
+const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'analysis.js', 'push.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png'];
 self.addEventListener('install', (e) => {
   self.skipWaiting();
   // cache: 'reload' = 브라우저 HTTP 캐시를 건너뛰고 서버에서 새로 받음
@@ -18,4 +18,22 @@ self.addEventListener('fetch', (e) => {
       .then((r) => { if (r.ok) { const copy = r.clone(); caches.open(C).then((c) => c.put(key, copy)); } return r; })
       .catch(() => caches.match(key).then((hit) => hit || caches.match('index.html')))
   );
+});
+
+// 웹 푸시: 매일 갱신 알림 + 앱 아이콘 표시
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = e.data.json(); } catch (err) { d = {title: '가즈아!!', body: e.data ? e.data.text() : '오늘 정배열 일지가 갱신됐습니다'}; }
+  e.waitUntil(Promise.all([
+    self.registration.showNotification(d.title || '가즈아!!', {body: d.body || '', icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: d.tag || 'gazua', data: {url: d.url || './'}}),
+    self.navigator && self.navigator.setAppBadge ? self.navigator.setAppBadge(d.badge || 1).catch(() => {}) : Promise.resolve(),
+  ]));
+});
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = new URL((e.notification.data && e.notification.data.url) || './', self.registration.scope).href;
+  e.waitUntil(clients.matchAll({type: 'window', includeUncontrolled: true}).then((cs) => {
+    for (const c of cs) { if ('focus' in c) { c.navigate(url); return c.focus(); } }
+    return clients.openWindow(url);
+  }));
 });

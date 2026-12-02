@@ -1,0 +1,69 @@
+name: 가즈아!! 매일 갱신
+
+# 평일 16:20 KST(07:20 UTC) 장 마감 뒤: 검색 → 전환 분석 → VWMA 수렴 → 저장소 반영 → 웹앱 배포 → 알림
+# GitHub 예약 실행은 몇 분~수십 분 늦게 시작될 수 있음
+on:
+  schedule:
+    - cron: '20 7 * * 1-5'
+  push:
+    branches: [run-daily]      # 이 브랜치에 push 하면 수동 실행(테스트용)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: gazua-daily
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: 1. 오늘 검색 (휴장이면 여기서 끝)
+        id: screen
+        run: |
+          set +e
+          python3 screener.py | tee screen.log
+          code=${PIPESTATUS[0]}
+          if [ "$code" = "3" ]; then echo "holiday=1" >> "$GITHUB_OUTPUT"; exit 0; fi
+          exit $code
+
+      - name: 2. 전환 분석 (추적 기록 포함)
+        if: steps.screen.outputs.holiday != '1'
+        run: python3 analysis.py | tail -20
+
+      - name: 3. VWMA·이평선 수렴
+        if: steps.screen.outputs.holiday != '1'
+        run: python3 converge.py | tail -5
+
+      - name: 4. 저장소 반영 + 웹앱 배포
+        if: steps.screen.outputs.holiday != '1'
+        run: |
+          git config user.name "gazua-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/data
+          if git diff --cached --quiet; then echo "바뀐 데이터 없음"; exit 0; fi
+          git commit -q -m "data $(TZ=Asia/Seoul date +%F)"
+          for i in 1 2 3; do git push origin HEAD:main && break; git pull --rebase -q origin main; done
+          git push -f origin "$(git subtree split --prefix docs HEAD)":refs/heads/gh-pages
+
+      - name: 5. 알림 (사이트 반영을 기다린 뒤)
+        if: steps.screen.outputs.holiday != '1'
+        env:
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          PUSH_SUBSCRIPTIONS: ${{ secrets.PUSH_SUBSCRIPTIONS }}
+        run: |
+          if [ -z "$VAPID_PRIVATE_KEY" ] || [ -z "$PUSH_SUBSCRIPTIONS" ]; then echo "알림 비밀값이 없어 건너뜀"; exit 0; fi
+          sleep 120
+          npm install --no-save web-push@3.6.7 >/dev/null
+          node .github/scripts/send-push.js
