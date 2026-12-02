@@ -1,6 +1,7 @@
 (() => {
   const $ = (id) => document.getElementById(id);
-  const N2 = '정배열 직전(기타)';
+  const N2 = '정배열 직전(기타)', GC = '골든크로스';
+  const stars = (r) => (r.gc === 2 ? '★★' : r.gc === 1 ? '★' : '');
   const fmt = (n) => (n == null ? '-' : Math.round(n).toLocaleString('ko-KR'));
   const md = (d) => `${+d.slice(5, 7)}/${+d.slice(8, 10)}`;
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
@@ -20,7 +21,7 @@
   function summary(d) {
     const x = idx[d] || {}, al = count(d, '정배열'), nr = count(d, '정배열 직전'), n2 = count(d, N2);
     const n = x.scanned ?? '-';
-    $('summary').innerHTML = `<b>${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일</b> 종가 기준, 거래대금 상위 <b>${n}</b>종목 중 정배열 <b>${al}</b>종목, 정배열 직전 <b>${nr}</b>종목, 직전(기타) <b>${n2}</b>종목${x.t ? ` <span class="muted">(상위100 밖 추적 ${x.t} 포함)</span>` : ''}`;
+    $('summary').innerHTML = `<b>${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일</b> 종가 기준, 거래대금 상위 <b>${n}</b>종목 중 정배열 <b>${al}</b>종목, 정배열 직전 <b>${nr}</b>종목, 직전(기타) <b>${n2}</b>종목${x.gc ? `, <b class="gcs">★ 골든크로스 ${x.gc}</b>종목` : ''}${x.t ? ` <span class="muted">(상위100 밖 추적 ${x.t} 포함)</span>` : ''}`;
     $('s-scan').textContent = n; $('s-al').textContent = al; $('s-near').textContent = nr; $('s-near2').textContent = n2;
   }
 
@@ -42,7 +43,7 @@
       const al = count(iso, '정배열'), nr = count(iso, '정배열 직전'), n2 = count(iso, N2);
       const top = ((idx[iso] || {}).names || []).map(esc).join('<br>');
       h += `<button class="day${has ? ' has' : ' empty'}${iso === sel ? ' sel' : ''}${iso === todayIso ? ' today' : ''}" data-d="${iso}" ${has ? '' : 'disabled'}>
-        <span class="n">${d}</span>${has ? `<span class="chips"><i class="chip g">${al}</i><i class="chip y">${nr}</i>${n2 ? `<i class="chip o">${n2}</i>` : ''}</span><span class="names">${top}</span>` : ''}</button>`;
+        <span class="n">${d}</span>${has ? `<span class="chips"><i class="chip g">${al}</i><i class="chip y">${nr}</i>${n2 ? `<i class="chip o">${n2}</i>` : ''}${(idx[iso] || {}).gc ? `<i class="chip r">★${idx[iso].gc}</i>` : ''}</span><span class="names">${top}</span>` : ''}</button>`;
     }
     $('days').innerHTML = h;
   }
@@ -68,11 +69,11 @@
     return `<div class="track" aria-label="가격 순 이평선 위치"><div class="ln"></div>${sorted.map((l, i) =>
       `<div class="mk ${l[2]}" style="left:${pos[i]}%"><i style="${l[2] ? '' : `background:${colors[l[0]]}`}"></i><span>${l[0]}</span></div>`).join('')}</div>`;
   }
-  function card(r) {
-    const cls = r.status === '정배열' ? 'g' : r.status === '정배열 직전' ? 'y' : r.status === N2 ? 'o' : 's';
+  function card(r, sec) {
+    const cls = r.status === '정배열' ? 'g' : r.status === '정배열 직전' ? 'y' : r.status === N2 ? 'o' : r.status === GC ? 'r' : 's';
     const dd = (x) => (x && x !== r.date ? `<em> ${md(x)}</em>` : '');
     return `<article class="stock ${cls}">
-      <div class="st-top"><div><span class="st-name">${esc(r.name)}</span>${r.trend_start ? '<span class="badge">추세 시작</span>' : ''}${r.status === N2 && r.lag ? `<span class="badge lag">${esc(r.lag)}</span>` : ''}${r.tracked ? '<span class="badge out">상위100 밖</span>' : ''}</div>
+      <div class="st-top"><div><span class="st-name">${esc(r.name)}</span>${r.gc ? `<span class="badge gcb">${stars(r)} 5·20 골든크로스</span>` : ''}${r.status !== GC && sec === GC ? `<span class="badge st">${esc(r.status)}</span>` : ''}${r.trend_start ? '<span class="badge">추세 시작</span>' : ''}${r.status === N2 && r.lag ? `<span class="badge lag">${esc(r.lag)}</span>` : ''}${r.tracked ? '<span class="badge out">상위100 밖</span>' : ''}</div>
       <span class="st-meta">${esc(r.market)} · ${esc(r.code)}${r.rank ? ` · ${r.rank}위` : ''}</span></div>
       <div class="sector">${esc(r.sector)}</div>
       <div class="nums">
@@ -88,15 +89,16 @@
     if (sel !== d) return;
     if (!all) { $('lists').innerHTML = '<p class="none">이 달 기록을 불러오지 못했습니다. 인터넷 연결을 확인하세요.</p>'; return; }
     const rows = all.filter((r) => r.date === d);
-    const secs = [['정배열', '완전 정배열', 'g'], ['정배열 직전', '정배열 직전 (200일선만 위)', 'y'], [N2, '정배열 직전 (다른 선 1~2개 어긋남)', 'o'], ['단기 정배열', '단기 정배열 (신규상장)', 's']];
+    const secs = [[GC, '★ 5·20일선 골든크로스 (거래대금 1,000억+ ★ · 2,000억+ ★★)', 'r'], ['정배열', '완전 정배열', 'g'], ['정배열 직전', '정배열 직전 (200일선만 위)', 'y'], [N2, '정배열 직전 (다른 선 1~2개 어긋남)', 'o'], ['단기 정배열', '단기 정배열 (신규상장)', 's']];
     $('lists').innerHTML = secs.map(([st, title, c]) => {
-      const rs = rows.filter((r) => r.status === st).sort((a, b) => (!!a.tracked - !!b.tracked) || b.amount_eok - a.amount_eok);
+      const rs = rows.filter((r) => (st === GC ? r.gc : r.status === st)).sort((a, b) => (st === GC ? (b.gc - a.gc) : 0) || (!!a.tracked - !!b.tracked) || b.amount_eok - a.amount_eok);
+      if (!rs.length && st === GC) return '';
       if (!rs.length) return `<section class="sec"><h3 class="sec-h off"><span class="dot ${c}"></span>${title} <span class="cnt">0</span></h3><p class="none">해당 종목 없음</p></section>`;
-      const chip = (r, i) => `<button class="nchip${r.tracked ? ' out' : ''}" data-i="${i}">${esc(r.name)}${r.status === N2 && r.lag ? `<small>${esc(r.lag)}</small>` : ''}${r.trend_start ? '<i class="star" title="추세 시작">★</i>' : ''}</button>`;
+      const chip = (r, i) => `<button class="nchip${r.tracked ? ' out' : ''}" data-i="${i}">${esc(r.name)}${r.status === N2 && r.lag ? `<small>${esc(r.lag)}</small>` : ''}${r.trend_start ? '<small class="tr">추세</small>' : ''}${r.gc ? `<i class="star" title="5·20 골든크로스 · 거래대금 ${r.gc === 2 ? '2,000' : '1,000'}억+">${stars(r)}</i>` : ''}</button>`;
       return `<section class="sec">
         <button class="sec-h" aria-expanded="false"><span class="dot ${c}"></span>${title} <span class="cnt">${rs.length}</span><span class="chev" aria-hidden="true">›</span></button>
         <div class="nlist">${rs.map(chip).join('')}</div>
-        <div class="cards" hidden>${rs.map((r, i) => card(r).replace('<article class="stock', `<article data-i="${i}" class="stock`)).join('')}</div></section>`;
+        <div class="cards" hidden>${rs.map((r, i) => card(r, st).replace('<article class="stock', `<article data-i="${i}" class="stock`)).join('')}</div></section>`;
     }).join('');
   }
 
