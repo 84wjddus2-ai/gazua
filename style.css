@@ -133,3 +133,5 @@ details.eps summary{cursor:pointer;font-weight:700;font-size:14px;padding:4px 0;
 .lagtbl.conv{table-layout:fixed;font-size:12px}
 .lagtbl.conv th:first-child,.lagtbl.conv td:first-child{width:34%}
 .lagtbl.conv th,.lagtbl.conv td{padding:5px 2px;word-break:keep-all}
+.badge.out{background:var(--soft);color:var(--mute);border:1px solid var(--line)}
+.summary .muted{color:#aab7c8;font-size:13px}

@@ -4,25 +4,23 @@
   const fmt = (n) => (n == null ? '-' : Math.round(n).toLocaleString('ko-KR'));
   const md = (d) => `${+d.slice(5, 7)}/${+d.slice(8, 10)}`;
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
-  let journal = [], scans = [], byDate = {}, scanBy = {}, sel = null, view = null;
+  let idx = {}, sel = null, view = null;
+  const months = {};
 
-  async function load(name) {
-    const r = await fetch(`data/${name}.json?ts=${Date.now()}`, {cache: 'no-store'});
+  async function load(path) {
+    const r = await fetch(`data/${path}.json?ts=${Date.now()}`, {cache: 'no-store'});
     return (await r.json()).rows || [];
   }
-
-  function group() {
-    byDate = {}; scanBy = {};
-    for (const r of journal) (byDate[r.date] ||= []).push(r);
-    for (const s of scans) scanBy[s.date] = s;
-  }
-  const dates = () => [...new Set([...Object.keys(byDate), ...Object.keys(scanBy)])].sort();
-  const count = (d, st) => (byDate[d] || []).filter((r) => r.status === st).length;
+  // 월별 종목 행은 그 달을 열 때만 받는다
+  const month = (ym) => (months[ym] ||= load(`j/${ym}`).catch(() => { delete months[ym]; return null; }));
+  const dates = () => Object.keys(idx).sort();
+  const KEY = {'정배열': 'al', '정배열 직전': 'nr', [N2]: 'n2', '단기 정배열': 'sh'};
+  const count = (d, st) => (idx[d] ? idx[d][KEY[st]] || 0 : 0);
 
   function summary(d) {
-    const s = scanBy[d], al = count(d, '정배열'), nr = count(d, '정배열 직전'), n2 = count(d, N2);
-    const n = s ? s.scanned : '-';
-    $('summary').innerHTML = `<b>${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일</b> 종가 기준, 거래대금 상위 <b>${n}</b>종목 중 정배열 <b>${al}</b>종목, 정배열 직전 <b>${nr}</b>종목, 직전(기타) <b>${n2}</b>종목`;
+    const x = idx[d] || {}, al = count(d, '정배열'), nr = count(d, '정배열 직전'), n2 = count(d, N2);
+    const n = x.scanned ?? '-';
+    $('summary').innerHTML = `<b>${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일</b> 종가 기준, 거래대금 상위 <b>${n}</b>종목 중 정배열 <b>${al}</b>종목, 정배열 직전 <b>${nr}</b>종목, 직전(기타) <b>${n2}</b>종목${x.t ? ` <span class="muted">(상위100 밖 추적 ${x.t} 포함)</span>` : ''}`;
     $('s-scan').textContent = n; $('s-al').textContent = al; $('s-near').textContent = nr; $('s-near2').textContent = n2;
   }
 
@@ -40,9 +38,9 @@
     let h = '<span></span>'.repeat(first);
     for (let d = 1; d <= last; d++) {
       const iso = `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-      const has = !!(byDate[iso] || scanBy[iso]);
+      const has = !!idx[iso];
       const al = count(iso, '정배열'), nr = count(iso, '정배열 직전'), n2 = count(iso, N2);
-      const top = (byDate[iso] || []).filter((r) => r.status !== '단기 정배열').slice(0, 2).map((r) => esc(r.name)).join('<br>');
+      const top = ((idx[iso] || {}).names || []).map(esc).join('<br>');
       h += `<button class="day${has ? ' has' : ' empty'}${iso === sel ? ' sel' : ''}${iso === todayIso ? ' today' : ''}" data-d="${iso}" ${has ? '' : 'disabled'}>
         <span class="n">${d}</span>${has ? `<span class="chips"><i class="chip g">${al}</i><i class="chip y">${nr}</i>${n2 ? `<i class="chip o">${n2}</i>` : ''}</span><span class="names">${top}</span>` : ''}</button>`;
     }
@@ -74,7 +72,7 @@
     const cls = r.status === '정배열' ? 'g' : r.status === '정배열 직전' ? 'y' : r.status === N2 ? 'o' : 's';
     const dd = (x) => (x && x !== r.date ? `<em> ${md(x)}</em>` : '');
     return `<article class="stock ${cls}">
-      <div class="st-top"><div><span class="st-name">${esc(r.name)}</span>${r.trend_start ? '<span class="badge">추세 시작</span>' : ''}${r.status === N2 && r.lag ? `<span class="badge lag">${esc(r.lag)}</span>` : ''}</div>
+      <div class="st-top"><div><span class="st-name">${esc(r.name)}</span>${r.trend_start ? '<span class="badge">추세 시작</span>' : ''}${r.status === N2 && r.lag ? `<span class="badge lag">${esc(r.lag)}</span>` : ''}${r.tracked ? '<span class="badge out">상위100 밖</span>' : ''}</div>
       <span class="st-meta">${esc(r.market)} · ${esc(r.code)}${r.rank ? ` · ${r.rank}위` : ''}</span></div>
       <div class="sector">${esc(r.sector)}</div>
       <div class="nums">
@@ -83,12 +81,16 @@
         <div><span>종가</span><b>${fmt(r.close)}</b>${dd(r.price_date)}</div>
       </div>${track(r)}</article>`;
   }
-  function lists(d) {
+  async function lists(d) {
     $('dayTitle').textContent = `${d.slice(0, 4)}년 ${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일 기록`;
-    const rows = byDate[d] || [];
-    const secs = [['정배열', '완전 정배열', 'g'], ['정배열 직전', '정배열 직전 (200일선만 위)', 'y'], [N2, '정배열 직전 (다른 선 1개 어긋남)', 'o'], ['단기 정배열', '단기 정배열 (신규상장)', 's']];
+    $('lists').innerHTML = '<p class="none">불러오는 중…</p>';
+    const all = await month(d.slice(0, 7));
+    if (sel !== d) return;
+    if (!all) { $('lists').innerHTML = '<p class="none">이 달 기록을 불러오지 못했습니다. 인터넷 연결을 확인하세요.</p>'; return; }
+    const rows = all.filter((r) => r.date === d);
+    const secs = [['정배열', '완전 정배열', 'g'], ['정배열 직전', '정배열 직전 (200일선만 위)', 'y'], [N2, '정배열 직전 (다른 선 1~2개 어긋남)', 'o'], ['단기 정배열', '단기 정배열 (신규상장)', 's']];
     $('lists').innerHTML = secs.map(([st, title, c]) => {
-      const rs = rows.filter((r) => r.status === st).sort((a, b) => b.amount_eok - a.amount_eok);
+      const rs = rows.filter((r) => r.status === st).sort((a, b) => (!!a.tracked - !!b.tracked) || b.amount_eok - a.amount_eok);
       return `<section class="sec"><h3><span class="dot ${c}"></span>${title} <span class="cnt">${rs.length}</span></h3>${rs.length ? rs.map(card).join('') : '<p class="none">해당 종목 없음</p>'}</section>`;
     }).join('');
   }
@@ -116,8 +118,8 @@
   $('year').onchange = () => { view = [+$('year').value, view[1]]; calendar(); };
   $('month').onchange = () => { view = [view[0], +$('month').value]; calendar(); };
 
-  Promise.all([load('journal'), load('scans')]).then(([j, s]) => {
-    journal = j; scans = s; group(); fillSelects();
+  load('days').then((rows) => {
+    idx = Object.fromEntries(rows.map((x) => [x.d, x])); fillSelects();
     const ds = dates();
     if (ds.length) select(ds.at(-1)); else $('summary').textContent = '아직 기록이 없습니다.';
   }).catch(() => { $('summary').textContent = '데이터를 불러오지 못했습니다. 인터넷 연결을 확인하세요.'; });
