@@ -1,5 +1,5 @@
 // 가즈아!! 서비스워커: 온라인이면 항상 최신 파일(network-first), 오프라인이면 마지막으로 받은 파일
-const C = 'gazua-v14';
+const C = 'gazua-v15';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'analysis.js', 'push.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png'];
 self.addEventListener('install', (e) => {
   self.skipWaiting();

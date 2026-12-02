@@ -153,6 +153,65 @@ def patch_gcross(P, kdays, sectors, known):
     last = kdays[-1]
     print(f"골든크로스(1,000억+) 표시 {sum(gc_count.values())}건 · {iso(last)}:",
           ", ".join(f"{x['stockName']}{'★★' if a >= GC2 else '★'}" for _, x, _, _, a in hits.get(last, [])) or "없음")
+    return hits
+
+
+def gc_analysis(hits, kdays, end, sectors, known):
+    """골든크로스(1,000억+) 이후: 5일선이 20일선 위에 며칠 머물렀는지(유지), 깨졌는지, 그 뒤 수익률"""
+    eps = []
+    for d in kdays:
+        for code, x, p, i, amt in hits.get(d, []):
+            ma, c, days = p["ma"], p["c"], p["days"]
+            last = max(k for k, dd in enumerate(days) if dd <= end)
+            k = i
+            while k + 1 <= last and ma[5][k + 1] is not None and ma[5][k + 1] > ma[20][k + 1]:
+                k += 1
+            broke = k < last
+            stop = k + 1 if broke else last                  # 깨진 날(5일선이 다시 20일선 아래) 또는 마지막 날
+            fwd = lambda n: pct(c[i], c[i + n]) if i + n <= last else None
+            win = c[i:k + 1]
+            status = s.classify(c[i], {n: ma[n][i] for n in s.MA_LIST})[0] or "해당 없음"
+            full = next((j for j in range(i, min(i + 60, last) + 1)
+                         if s.classify(c[j], {n: ma[n][j] for n in s.MA_LIST})[0] == "정배열"), None)
+            eps.append(dict(
+                code=code, name=x["stockName"], market=x["market"], sector=known.get(code) or sectors.get(code, "-"),
+                start=iso(d), close=int(c[i]), amount=round(amt), tier=2 if amt >= GC2 else 1,
+                status=status, long=long_state(ma, i, c[i]),
+                result="broke" if broke else "ongoing", hold=k - i + 1, end=iso(days[stop]),
+                ret=pct(c[i], c[stop]), max_gain=pct(c[i], max(win)),
+                r5=fwd(5), r10=fwd(10), r20=fwd(20),
+                full_date=iso(days[full]) if full is not None else None))
+
+    def summ(es):
+        done = [e["hold"] for e in es if e["result"] == "broke"]
+        avg = lambda xs: round(sum(xs) / len(xs), 1) if xs else None
+        med = lambda xs: round(st.median(xs), 1) if xs else None
+        up = lambda key: (round(sum(1 for e in es if e[key] is not None and e[key] > 0) /
+                                max(1, sum(1 for e in es if e[key] is not None)) * 100, 1))
+        return dict(
+            total=len(es), broke=len(done), ongoing=sum(e["result"] == "ongoing" for e in es),
+            hold_median=med(done), hold_avg=avg(done),
+            ret_broke_avg=avg([e["ret"] for e in es if e["result"] == "broke"]),
+            ret_broke_up=round(sum(1 for e in es if e["result"] == "broke" and e["ret"] > 0) / max(1, len(done)) * 100, 1),
+            max_gain_avg=avg([e["max_gain"] for e in es]),
+            r5_avg=avg([e["r5"] for e in es if e["r5"] is not None]), r5_up=up("r5"),
+            r10_avg=avg([e["r10"] for e in es if e["r10"] is not None]), r10_up=up("r10"),
+            r20_avg=avg([e["r20"] for e in es if e["r20"] is not None]), r20_up=up("r20"),
+            full_rate=round(sum(1 for e in es if e["full_date"]) / len(es) * 100, 1) if es else None,
+            buckets={k_: sum(1 for x_ in done if lo <= x_ <= hi) for k_, (lo, hi) in {
+                "1~3일": (1, 3), "4~5일": (4, 5), "6~10일": (6, 10), "11~20일": (11, 20),
+                "21~40일": (21, 40), "41일+": (41, 10 ** 6)}.items()})
+
+    groups = {"★ 1,000억+": [e for e in eps if e["tier"] == 1], "★★ 2,000억+": [e for e in eps if e["tier"] == 2]}
+    for e in eps:
+        groups.setdefault(f"당시 {e['status']}", []).append(e)
+        groups.setdefault(e["long"], []).append(e)
+    out = dict(asof=iso(end), start=iso(kdays[0]), summary=summ(eps), groups={k: summ(v) for k, v in groups.items()},
+               ongoing=sorted([e for e in eps if e["result"] == "ongoing"], key=lambda e: e["start"], reverse=True),
+               episodes=eps)
+    (s.DATA / "gcross.json").write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    print("골든크로스 이후", json.dumps(out["summary"], ensure_ascii=False))
+    print("유지 중:", ", ".join(f"{e['name']}({e['hold']}일째)" for e in out["ongoing"][:15]))
 
 
 def main():
@@ -256,7 +315,8 @@ def main():
     for e in eps:
         if e["vwma_above"] and e["long"].startswith("장기 정배열"):
             groups.setdefault("VWMA 위 + 장기 정배열", []).append(e)
-    patch_gcross(P, kdays, sectors, known)
+    gc_hits = patch_gcross(P, kdays, sectors, known)
+    gc_analysis(gc_hits, kdays, end, sectors, known)
     recent_from = kdays[max(0, len(kdays) - RECENT)]
     out = dict(asof=iso(end), start=iso(kdays[0]), params=dict(tight=TIGHT, wide=WIDE, lookback=LOOKBACK, horizon=HORIZON, recent=RECENT),
                summary=summ(eps), groups={k: summ(v) for k, v in groups.items()},
