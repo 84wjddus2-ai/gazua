@@ -60,6 +60,7 @@ def prepare(chart):
     days = sorted(chart)
     c = [chart[d]["c"] for d in days]
     v = [chart[d]["v"] for d in days]
+    o = [chart[d]["o"] for d in days]
     ma = {n: roll(c, n) for n in s.MA_LIST}
     cv, vv = roll([a * b for a, b in zip(c, v)], 20), roll(v, 20)
     ma["vwma"] = [a / b if a is not None and b else None for a, b in zip(cv, vv)]
@@ -68,7 +69,7 @@ def prepare(chart):
         ls = [ma[k][i] for k in LINES]
         spread.append(None if None in ls else (max(ls) - min(ls)) / c[i] * 100)
     amt = [(chart[d]["o"] + chart[d]["h"] + chart[d]["l"] + chart[d]["c"]) / 4 * chart[d]["v"] for d in days]
-    return dict(days=days, c=c, v=v, ma=ma, spread=spread, amt=amt)
+    return dict(days=days, c=c, o=o, v=v, ma=ma, spread=spread, amt=amt)
 
 
 def long_state(ma, i, c):
@@ -82,7 +83,7 @@ def long_state(ma, i, c):
     return "장기선 혼조"
 
 
-GC1, GC2 = 1000, 2000          # 골든크로스 별표 기준 거래대금(억): ★ / ★★
+GC1, GC2 = 1000, 2000          # 골든크로스 별표 기준 거래대금(억): ★ / ★★  (+ 캔들 몸통이 5·20·60·100·200일선 모두 위)
 GC = "골든크로스"
 
 
@@ -104,7 +105,11 @@ def patch_gcross(P, kdays, sectors, known):
             amt = p["amt"][i] / 1e8
             if amt < GC1:
                 continue
-            hits.setdefault(d, []).append((code, x, p, i, amt))
+            # 별표 조건: 캔들 몸통 아래쪽(시가·종가 중 낮은 값)이 5·20·60·100·200일선 모두보다 위
+            body_low = min(p["o"][i], p["c"][i])
+            lines = [ma[n][i] for n in s.MA_LIST if ma[n][i] is not None]
+            above = body_low > max(lines)
+            hits.setdefault(d, []).append((code, x, p, i, amt, above))
     jd = s.DATA / "j"
     months = sorted({d[:6] for d in kdays})
     gc_count = {}
@@ -119,7 +124,9 @@ def patch_gcross(P, kdays, sectors, known):
             by.setdefault((r["date"], r["code"]), []).append(r)
         for d in [d for d in kdays if d[:6] == ym]:
             D = iso(d)
-            for code, x, p, i, amt in hits.get(d, []):
+            for code, x, p, i, amt, above in hits.get(d, []):
+                if not above:
+                    continue
                 have = by.get((D, code))
                 real = max((r["amount_eok"] for r in have or [] if not r.get("amount_estimated")), default=None)
                 tier = 2 if (real or amt) >= GC2 else 1 if (real or amt) >= GC1 else 0
@@ -152,7 +159,7 @@ def patch_gcross(P, kdays, sectors, known):
     dp.write_text(json.dumps({"rows": days}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     last = kdays[-1]
     print(f"골든크로스(1,000억+) 표시 {sum(gc_count.values())}건 · {iso(last)}:",
-          ", ".join(f"{x['stockName']}{'★★' if a >= GC2 else '★'}" for _, x, _, _, a in hits.get(last, [])) or "없음")
+          ", ".join(f"{x['stockName']}{'★★' if a >= GC2 else '★'}" for _, x, _, _, a, ab in hits.get(last, []) if ab) or "없음")
     return hits
 
 
@@ -160,7 +167,7 @@ def gc_analysis(hits, kdays, end, sectors, known):
     """골든크로스(1,000억+) 이후: 5일선이 20일선 위에 며칠 머물렀는지(유지), 깨졌는지, 그 뒤 수익률"""
     eps = []
     for d in kdays:
-        for code, x, p, i, amt in hits.get(d, []):
+        for code, x, p, i, amt, above in hits.get(d, []):
             ma, c, days = p["ma"], p["c"], p["days"]
             last = max(k for k, dd in enumerate(days) if dd <= end)
             k = i
@@ -180,7 +187,7 @@ def gc_analysis(hits, kdays, end, sectors, known):
                 result="broke" if broke else "ongoing", hold=k - i + 1, end=iso(days[stop]),
                 ret=pct(c[i], c[stop]), max_gain=pct(c[i], max(win)),
                 r5=fwd(5), r10=fwd(10), r20=fwd(20),
-                full_date=iso(days[full]) if full is not None else None))
+                full_date=iso(days[full]) if full is not None else None, above=above))
 
     def summ(es):
         done = [e["hold"] for e in es if e["result"] == "broke"]
@@ -202,7 +209,10 @@ def gc_analysis(hits, kdays, end, sectors, known):
                 "1~3일": (1, 3), "4~5일": (4, 5), "6~10일": (6, 10), "11~20일": (11, 20),
                 "21~40일": (21, 40), "41일+": (41, 10 ** 6)}.items()})
 
-    groups = {"★ 1,000억+": [e for e in eps if e["tier"] == 1], "★★ 2,000억+": [e for e in eps if e["tier"] == 2]}
+    others = [e for e in eps if not e["above"]]                 # 별표 조건(캔들이 이평선 위) 미충족 — 비교용
+    eps = [e for e in eps if e["above"]]
+    groups = {"★ 1,000억+": [e for e in eps if e["tier"] == 1], "★★ 2,000억+": [e for e in eps if e["tier"] == 2],
+              "(비교) 캔들이 이평선 위 아님": others}
     for e in eps:
         groups.setdefault(f"당시 {e['status']}", []).append(e)
         groups.setdefault(e["long"], []).append(e)
