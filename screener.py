@@ -273,8 +273,8 @@ def main():
     scans = [r for r in scans if r["date"] != iso] + [dict(date=iso, scanned=scanned, aligned=aligned,
                                                            near=near, short=short, note=note)]
     scans.sort(key=lambda r: r["date"])
-    (DATA / "journal.json").write_text(json.dumps({"rows": journal}, ensure_ascii=False, indent=0), encoding="utf-8")
-    sp.write_text(json.dumps({"rows": scans}, ensure_ascii=False, indent=0), encoding="utf-8")
+    (DATA / "journal.json").write_text(json.dumps({"rows": journal}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    sp.write_text(json.dumps({"rows": scans}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
     print(f"{iso} 검사 {scanned} · 정배열 {aligned} · 직전 {near} · 단기 {short}")
     for r in rows:

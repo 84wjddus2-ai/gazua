@@ -12,7 +12,11 @@
                   상장 200거래일이 안 되면 200일선이 없어 '직전'·'정배열' 판정 자체가 불가 → 따로 표시
 
 한 번 결과가 난 뒤 다시 일지에 같은 상태로 기록되면 새 사례로 센다.
-기간은 거래일 수, 수익률은 출발일 종가 대비. 기술적 분류일 뿐 매수 추천이 아니다.
+기간은 거래일 수, 수익률은 출발일 종가 대비.
+
+정배열 유지: 정배열(종가 포함)이 된 날부터 이평선 배열 5>20>60>100>200 이 깨지기 전날까지의 거래일 수.
+             일지에 정배열로 기록된 날이 하나라도 있는 구간만 센다. 거래대금 1,000억 이상(일지 기록 기준)인 날이
+             있었던 구간은 따로 모은다. 기술적 분류일 뿐 매수 추천이 아니다.
 사용: python3 analysis.py
 """
 import json
@@ -24,8 +28,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import screener as s  # noqa: E402
 
-BARS = 560
+BARS = 800
 AFTER = 20                       # 정배열 도달 뒤 성과 확인 기간(거래일)
+BIG = 1000                       # 별도 표시할 거래대금(억)
 
 
 def series(chart, end):
@@ -50,7 +55,35 @@ def series(chart, end):
         else:
             status.append("")
     dead = [ma[5][i] is not None and ma[20][i] is not None and ma[5][i] < ma[20][i] for i in range(len(c))]
-    return days, c, status, dead
+    # 이평선 배열(5>20>60>100>200)만 유지되는지 — 정배열 '유지' 판정용 (종가가 하루 5일선 밑으로 빠지는 건 무시)
+    mach = [s.chain([ma[n][i] for n in s.MA_LIST]) for i in range(len(c))]
+    amt = [round((chart[d]["o"] + chart[d]["h"] + chart[d]["l"] + chart[d]["c"]) / 4 * chart[d]["v"] / 1e8) for d in days]
+    return days, c, status, dead, mach, amt
+
+
+def hold_from(j, mach):
+    """j일(정배열) 부터 이평선 배열이 유지된 마지막 날 인덱스, 끝까지 유지면 ongoing"""
+    k = j
+    while k + 1 < len(mach) and mach[k + 1]:
+        k += 1
+    return k, k == len(mach) - 1
+
+
+def runs_of(days, c, status, mach):
+    """정배열 구간: 이평선 배열이 이어지는 구간 안에서 처음 정배열(종가 포함)이 된 날 ~ 배열이 깨지기 전날"""
+    out, i = [], 0
+    while i < len(days):
+        if not mach[i]:
+            i += 1
+            continue
+        j = i
+        while j + 1 < len(days) and mach[j + 1]:
+            j += 1
+        entry = next((k for k in range(i, j + 1) if status[k] == "정배열"), None)
+        if entry is not None and i > 0:                 # 데이터 첫날부터 이어진 구간은 시작을 몰라 제외
+            out.append((entry, j, j == len(days) - 1))
+        i = j + 1
+    return out
 
 
 def iso(d):
@@ -93,7 +126,11 @@ def main():
         if r["status"] in ("정배열 직전", "단기 정배열"):
             starts.setdefault((r["code"], r["status"]), []).append(r["date"].replace("-", ""))
         meta[r["code"]] = (r["name"], r["market"], r["sector"])
-    codes = sorted({c for c, _ in starts})
+    full_dates = {}
+    for r in journal:
+        if r["status"] == "정배열":
+            full_dates.setdefault(r["code"], {})[r["date"].replace("-", "")] = r["amount_eok"]
+    codes = sorted({c for c, _ in starts} | set(full_dates))
 
     def chart(code):
         try:
@@ -108,7 +145,7 @@ def main():
     for (code, kind), dates in sorted(starts.items()):
         if not charts.get(code):
             continue
-        days, c, status, dead = series(charts[code], end)
+        days, c, status, dead, mach, _ = series(charts[code], end)
         idx = {d: i for i, d in enumerate(days)}
         name, market, sector = meta[code]
         free_from = ""                                   # 이전 사례가 끝난 날 이후만 새 사례
@@ -133,6 +170,8 @@ def main():
                 a = min(j + AFTER, len(days) - 1)
                 ep["after"] = pct(c[j], c[a]) if a > j else None
                 ep["after_days"] = a - j
+                h, live = hold_from(j, mach)
+                ep["hold"], ep["hold_ongoing"] = h - j + 1, live
             if result == "fail":                         # 하락 뒤에 결국 올라갔는지
                 later = {st_: next((iso(days[k]) for k in range(j + 1, len(days)) if status[k] == st_), None)
                          for st_ in ("직전", "정배열")}
@@ -148,6 +187,44 @@ def main():
                 short_eps.append(ep)
             free_from = days[j] if result != "ongoing" else "99999999"
 
+    runs = []
+    for code, jd in sorted(full_dates.items()):
+        if not charts.get(code):
+            continue
+        days, c, status, dead, mach, amt = series(charts[code], end)
+        name, market, sector = meta[code]
+        for a, b, live in runs_of(days, c, status, mach):
+            inside = {d: v for d, v in jd.items() if days[a] <= d <= days[b]}
+            if not inside:
+                continue                                  # 거래대금 상위 100에 정배열로 기록된 적 없는 구간
+            stop = b if live else b + 1                   # 배열이 깨진 날 종가로 수익률
+            runs.append(dict(
+                code=code, name=name, market=market, sector=sector,
+                entry=iso(days[a]), last=iso(days[b]), exit=None if live else iso(days[stop]),
+                days=b - a + 1, ongoing=live, entry_close=int(c[a]),
+                ret=pct(c[a], c[stop]), max_gain=pct(c[a], max(c[a:b + 1])),
+                top_amount=max(inside.values()), top_amount_date=iso(max(inside, key=inside.get)),
+                entry_amount=amt[a], logged=len(inside)))
+    runs.sort(key=lambda r: r["entry"])
+
+    def run_sum(rs):
+        done = [r["days"] for r in rs if not r["ongoing"]]
+        med = lambda xs: round(st.median(xs), 1) if xs else None
+        avg = lambda xs: round(sum(xs) / len(xs), 1) if xs else None
+        return dict(
+            total=len(rs), ended=len(done), ongoing=sum(r["ongoing"] for r in rs),
+            days_median=med(done), days_avg=avg(done),
+            ret_avg=avg([r["ret"] for r in rs if not r["ongoing"]]),
+            ret_up=sum(1 for r in rs if not r["ongoing"] and r["ret"] > 0),
+            max_gain_avg=avg([r["max_gain"] for r in rs]),
+            buckets={k: sum(1 for x in done if lo <= x <= hi) for k, (lo, hi) in {
+                "1~5일": (1, 5), "6~10일": (6, 10), "11~20일": (11, 20), "21~40일": (21, 40),
+                "41~60일": (41, 60), "61~120일": (61, 120), "121일+": (121, 10 ** 6)}.items()})
+
+    big = [r for r in runs if r["top_amount"] >= BIG]
+    near_ok = [e for e in near_eps if e["result"] == "success"]
+    near_hold = [e["hold"] for e in near_ok if not e["hold_ongoing"]]
+
     short_sum = summarize(short_eps)
     short_sum.update(
         reached_near=sum(1 for e in short_eps if e["via_near"]),
@@ -159,13 +236,20 @@ def main():
         near_days_median=(round(st.median([e["near_days"] for e in short_eps if e["via_near"]]), 1)
                           if any(e["via_near"] for e in short_eps) else None),
     )
-    out = dict(asof=iso(end), after_days=AFTER,
-               near=dict(summary=summarize(near_eps), episodes=near_eps),
+    near_summary = summarize(near_eps)
+    near_summary.update(hold_median=round(st.median(near_hold), 1) if near_hold else None,
+                        hold_avg=round(sum(near_hold) / len(near_hold), 1) if near_hold else None,
+                        hold_ongoing=sum(1 for e in near_ok if e["hold_ongoing"]))
+    out = dict(asof=iso(end), start=min(r["date"] for r in journal), after_days=AFTER, big_eok=BIG,
+               runs=dict(summary=run_sum(runs), big_summary=run_sum(big), big=big[::-1]),
+               near=dict(summary=near_summary, episodes=near_eps),
                short=dict(summary=short_sum, episodes=short_eps))
-    (s.DATA / "transitions.json").write_text(json.dumps(out, ensure_ascii=False, indent=0), encoding="utf-8")
+    (s.DATA / "transitions.json").write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
     for key, title in (("near", "정배열 직전 → 정배열"), ("short", "단기 정배열 → 직전 → 정배열")):
         print(title, json.dumps(out[key]["summary"], ensure_ascii=False))
+    print("정배열 유지 전체", json.dumps(out["runs"]["summary"], ensure_ascii=False))
+    print(f"정배열 유지 {BIG}억+", json.dumps(out["runs"]["big_summary"], ensure_ascii=False))
     print("기술적 분류일 뿐 매수 추천이 아닙니다.")
 
 

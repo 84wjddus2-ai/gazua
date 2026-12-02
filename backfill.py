@@ -16,14 +16,14 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import screener as s  # noqa: E402
 
-BARS = 520                        # 연초부터 채울 때도 200일선이 나오도록
+BARS = 800                        # 2025년 초부터 채울 때도 200일선이 나오도록
 
 
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     force = "--force" in sys.argv
     start, end = args[0], args[1]
-    days = [d for d in sorted(s.fchart("KOSPI", 300)) if start <= d <= end]
+    days = [d for d in sorted(s.fchart("KOSPI", 600)) if start <= d <= end]
 
     jp, sp = s.DATA / "journal.json", s.DATA / "scans.json"
     journal = json.loads(jp.read_text(encoding="utf-8"))["rows"]
@@ -89,8 +89,8 @@ def main():
               ", ".join(r["name"] for r in rows if r["status"] != "단기 정배열"))
 
     journal.sort(key=lambda r: r["date"]); scans.sort(key=lambda r: r["date"])
-    jp.write_text(json.dumps({"rows": journal}, ensure_ascii=False, indent=0), encoding="utf-8")
-    sp.write_text(json.dumps({"rows": scans}, ensure_ascii=False, indent=0), encoding="utf-8")
+    jp.write_text(json.dumps({"rows": journal}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    sp.write_text(json.dumps({"rows": scans}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print("기술적 분류일 뿐 매수 추천이 아닙니다.")
 
 
