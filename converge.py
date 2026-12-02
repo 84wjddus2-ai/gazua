@@ -83,7 +83,7 @@ def long_state(ma, i, c):
     return "장기선 혼조"
 
 
-GC1, GC2 = 1000, 2000          # 골든크로스 별표 기준 거래대금(억): ★ / ★★  (+ 캔들 몸통이 5·20·60·100·200일선 모두 위)
+GC1, GC2 = 1000, 2000          # 골든크로스 별표 기준 거래대금(억): ★ / ★★  (+ 캔들 몸통이 5·20일선 위)
 GC = "골든크로스"
 
 
@@ -105,10 +105,9 @@ def patch_gcross(P, kdays, sectors, known):
             amt = p["amt"][i] / 1e8
             if amt < GC1:
                 continue
-            # 별표 조건: 캔들 몸통 아래쪽(시가·종가 중 낮은 값)이 5·20·60·100·200일선 모두보다 위
+            # 별표 조건: 캔들 몸통 아래쪽(시가·종가 중 낮은 값)이 5일선·20일선 위
             body_low = min(p["o"][i], p["c"][i])
-            lines = [ma[n][i] for n in s.MA_LIST if ma[n][i] is not None]
-            above = body_low > max(lines)
+            above = body_low > max(a5, a20)
             hits.setdefault(d, []).append((code, x, p, i, amt, above))
     jd = s.DATA / "j"
     months = sorted({d[:6] for d in kdays})
@@ -209,10 +208,10 @@ def gc_analysis(hits, kdays, end, sectors, known):
                 "1~3일": (1, 3), "4~5일": (4, 5), "6~10일": (6, 10), "11~20일": (11, 20),
                 "21~40일": (21, 40), "41일+": (41, 10 ** 6)}.items()})
 
-    others = [e for e in eps if not e["above"]]                 # 별표 조건(캔들이 이평선 위) 미충족 — 비교용
+    others = [e for e in eps if not e["above"]]                 # 별표 조건(캔들이 5·20일선 위) 미충족 — 비교용
     eps = [e for e in eps if e["above"]]
     groups = {"★ 1,000억+": [e for e in eps if e["tier"] == 1], "★★ 2,000억+": [e for e in eps if e["tier"] == 2],
-              "(비교) 캔들이 이평선 위 아님": others}
+              "(비교) 캔들이 5·20일선 위 아님": others}
     for e in eps:
         groups.setdefault(f"당시 {e['status']}", []).append(e)
         groups.setdefault(e["long"], []).append(e)
