@@ -20,7 +20,11 @@
   <div class="brand"><img src="icons/icon.svg" alt="" width="44" height="44"><h1>가즈아!!</h1></div>
   <p id="summary" class="summary">불러오는 중…</p>
 </header>
-<main class="app">
+<nav class="tabs" role="tablist">
+  <button class="tab on" data-v="journal" role="tab" aria-selected="true">일지</button>
+  <button class="tab" data-v="analysis" role="tab" aria-selected="false">전환 분석</button>
+</nav>
+<main class="app" id="v-journal">
   <section class="stats">
     <div class="stat"><span>검사 종목</span><b id="s-scan">-</b></div>
     <div class="stat g"><span>완전 정배열</span><b id="s-al">-</b></div>
@@ -54,6 +58,18 @@
     <p class="warn">기술적 분류일 뿐 매수 추천이 아닙니다.</p>
   </footer>
 </main>
+<main class="app" id="v-analysis" hidden>
+  <p id="an-asof" class="an-asof"></p>
+  <section class="card an" id="an-near"></section>
+  <section class="card an" id="an-short"></section>
+  <footer class="foot">
+    <p><b>방법</b> 일지에 ‘정배열 직전’·‘단기 정배열’로 처음 기록된 날을 출발점으로, 그 뒤 매일의 이평선 상태를 일봉 전체로 추적했습니다(거래대금 상위 100에서 빠진 날도 포함).</p>
+    <p><span class="dot g"></span>정배열 도달: 종가 &gt; 5 &gt; 20 &gt; 60 &gt; 100 &gt; 200일선 · <span class="dot b"></span>하락: 정배열 전에 5일선이 20일선 아래로 내려감 · <span class="dot n"></span>진행 중: 아직 둘 다 아님.</p>
+    <p>도달률 = 도달 ÷ (도달 + 하락). 기간은 거래일, 수익률은 출발일 종가 대비. 결과가 난 뒤 다시 기록되면 새 사례로 셉니다. 1~11월 기록은 과거 일봉으로 채운 것입니다.</p>
+    <p class="warn">과거 통계이며, 기술적 분류일 뿐 매수 추천이 아닙니다.</p>
+  </footer>
+</main>
 <script src="app.js"></script>
+<script src="analysis.js"></script>
 </body>
 </html>
