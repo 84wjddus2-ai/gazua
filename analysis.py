@@ -55,7 +55,7 @@ def series(chart, end):
     # 이평선 배열(5>20>60>100>200)만 유지되는지 — 정배열 '유지' 판정용 (종가가 하루 5일선 밑으로 빠지는 건 무시)
     mach = [s.chain([ma[n][i] for n in s.MA_LIST]) for i in range(len(c))]
     amt = [round((chart[d]["o"] + chart[d]["h"] + chart[d]["l"] + chart[d]["c"]) / 4 * chart[d]["v"] / 1e8) for d in days]
-    return days, c, status, dead, mach, amt, alive2, lags
+    return days, c, status, dead, mach, amt, alive2, lags, ma
 
 
 def hold_from(j, mach):
@@ -114,8 +114,99 @@ def summarize(eps, done_key="success"):
     )
 
 
+LABEL = {"정배열": "정배열", "직전": s.NEAR, "직전2": s.NEAR2}
+
+
+def track_rows(journal, charts, meta, end):
+    """거래대금 상위 100 밖이라 빠진 날을 채운다 (tracked=True).
+    - 상위 100에서 정배열·직전·직전(기타)로 기록된 날 앞의, 끊김 없이 이어진 직전 날들
+    - 상위 100에서 직전·직전(기타)로 기록된 뒤, 정배열 도달(그날 포함) 또는 하락 전까지 매일
+    """
+    first = min(r["date"] for r in journal).replace("-", "")
+    by_code = {}
+    for r in journal:
+        if r["status"] in ("정배열", s.NEAR, s.NEAR2):
+            by_code.setdefault(r["code"], {})[r["date"].replace("-", "")] = r["status"]
+    have = {(r["code"], r["date"]) for r in journal}
+    sector = {r["code"]: r["sector"] for r in journal}
+    out = []
+    for code, logged in by_code.items():
+        ch = charts.get(code)
+        if not ch:
+            continue
+        days, c, status, dead, mach, amt, alive2, lags, ma = series(ch, end)
+        idx = {d: i for i, d in enumerate(days)}
+        rec = set()
+        for d, st_ in logged.items():
+            if d not in idx:
+                continue
+            i = idx[d]
+            k = i - 1                                     # 뒤로: 이어진 직전 날 (직전(기타)는 하루 눌림 허용)
+            while k >= 0 and days[k] >= first:
+                if status[k] in ("직전", "직전2") or (status[k] == "" and alive2[k]):
+                    rec.add(k)
+                else:
+                    break
+                k -= 1
+            while rec and min(rec) < i and status[min(rec)] == "":   # 눌림일로 시작하지 않게
+                rec.discard(min(rec))
+            if st_ in (s.NEAR, s.NEAR2):                  # 앞으로: 결과가 날 때까지
+                for k in range(i + 1, len(days)):
+                    if status[k] == "정배열":
+                        rec.add(k)
+                        break
+                    broke = dead[k] if st_ == s.NEAR else not alive2[k]
+                    if broke:
+                        break
+                    if status[k] in ("직전", "직전2") or (st_ == s.NEAR2 and status[k] == "" and alive2[k]):
+                        rec.add(k)
+        # 눌림일은 앞뒤로 실제 직전 날이 있을 때만(구간 사이 빈칸 메우기)
+        real = sorted(k for k in rec if status[k] != "")
+        rec = {k for k in rec if status[k] != "" or (real and real[0] < k < real[-1]
+               and any(r_ < k for r_ in real) and any(r_ > k for r_ in real)
+               and all(status[j] in ("", "직전2") for j in range(max(r_ for r_ in real if r_ < k), min(r_ for r_ in real if r_ > k))))}
+        name, market, _ = meta[code]
+        for k in sorted(rec):
+            D = iso(days[k])
+            if (code, D) in have:
+                continue
+            bar = ch[days[k]]
+            row = dict(date=D, name=name, code=code, market=market, sector=sector.get(code, "-"),
+                       status=LABEL.get(status[k], s.NEAR2), rank=None, amount_eok=amt[k], amount_date=D, amount_estimated=True,
+                       volume=int(bar["v"]), volume_date=D, close=int(c[k]), price_date=D,
+                       trend_start=False, tracked=True,
+                       lag=lags[k] if status[k] == "직전2" else ("눌림(종가<5일선)" if status[k] == "" else None))
+            for n in s.MA_LIST:
+                row[f"ma{n}"] = round(ma[n][k]) if ma[n][k] is not None else None
+            out.append(row)
+    return out
+
+
+def publish(journal):
+    """앱용: 날짜별 요약(days.json) + 월별 종목 행(j/YYYY-MM.json). journal.json 전체는 앱이 받지 않는다."""
+    scans = {r["date"]: r for r in json.loads((s.DATA / "scans.json").read_text(encoding="utf-8"))["rows"]}
+    by_day, by_month = {}, {}
+    for r in journal:
+        by_day.setdefault(r["date"], []).append(r)
+        by_month.setdefault(r["date"][:7], []).append(r)
+    days = []
+    for d in sorted(set(by_day) | set(scans)):
+        rs = by_day.get(d, [])
+        cnt = lambda st_: sum(1 for r in rs if r["status"] == st_)
+        names = [r["name"] for r in sorted((r for r in rs if not r.get("tracked") and r["status"] in ("정배열", s.NEAR, s.NEAR2)),
+                                             key=lambda r: ({"정배열": 0, s.NEAR: 1, s.NEAR2: 2}[r["status"]], -r["amount_eok"]))][:2]
+        days.append(dict(d=d, scanned=scans.get(d, {}).get("scanned"), al=cnt("정배열"), nr=cnt(s.NEAR), n2=cnt(s.NEAR2),
+                         sh=cnt(s.SHORT), t=sum(1 for r in rs if r.get("tracked")), names=names))
+    (s.DATA / "days.json").write_text(json.dumps({"rows": days}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    jd = s.DATA / "j"
+    jd.mkdir(exist_ok=True)
+    for ym, rs in by_month.items():
+        (jd / f"{ym}.json").write_text(json.dumps({"rows": rs}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+
+
 def main():
     journal = json.loads((s.DATA / "journal.json").read_text(encoding="utf-8"))["rows"]
+    journal = [r for r in journal if not r.get("tracked")]          # 추적 행은 매번 새로 만든다
     end = max(r["date"] for r in journal).replace("-", "")
     starts = {}
     meta = {}
@@ -138,11 +229,17 @@ def main():
     with ThreadPoolExecutor(12) as ex:
         charts = dict(ex.map(chart, codes))
 
+    tracked = track_rows(journal, charts, meta, end)
+    full_journal = sorted(journal + tracked, key=lambda r: r["date"])
+    (s.DATA / "journal.json").write_text(json.dumps({"rows": full_journal}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    print(f"추적 행 {len(tracked)}개 (상위100 밖 직전·정배열 진입일)")
+    publish(full_journal)
+
     near_eps, near2_eps, short_eps = [], [], []
     for (code, kind), dates in sorted(starts.items()):
         if not charts.get(code):
             continue
-        days, c, status, dead, mach, _, alive2, lags = series(charts[code], end)
+        days, c, status, dead, mach, _, alive2, lags, _ = series(charts[code], end)
         idx = {d: i for i, d in enumerate(days)}
         name, market, sector = meta[code]
         free_from = ""                                   # 이전 사례가 끝난 날 이후만 새 사례
@@ -201,7 +298,7 @@ def main():
     for code, jd in sorted(full_dates.items()):
         if not charts.get(code):
             continue
-        days, c, status, dead, mach, amt, _, _ = series(charts[code], end)
+        days, c, status, dead, mach, amt, _, _, _ = series(charts[code], end)
         name, market, sector = meta[code]
         for a, b, live in runs_of(days, c, status, mach):
             inside = {d: v for d, v in jd.items() if days[a] <= d <= days[b]}
