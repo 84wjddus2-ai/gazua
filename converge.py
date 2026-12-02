@@ -108,7 +108,10 @@ def patch_gcross(P, kdays, sectors, known):
             # 별표 조건: 캔들 몸통 아래쪽(시가·종가 중 낮은 값)이 5일선·20일선 위
             body_low = min(p["o"][i], p["c"][i])
             above = body_low > max(a5, a20)
-            hits.setdefault(d, []).append((code, x, p, i, amt, above))
+            # 왕관: 별표 + 20일선 > 60일선 이고 두 선 모두 우상향(전날보다 높음)
+            m60, b60 = ma[60][i], ma[60][i - 1]
+            crown = bool(above and None not in (m60, b60) and a20 > m60 and a20 > b20 and m60 > b60)
+            hits.setdefault(d, []).append((code, x, p, i, amt, above, crown))
     jd = s.DATA / "j"
     months = sorted({d[:6] for d in kdays})
     gc_count = {}
@@ -118,12 +121,13 @@ def patch_gcross(P, kdays, sectors, known):
         rows = [r for r in rows if r["status"] != GC]
         for r in rows:
             r.pop("gc", None)
+            r.pop("crown", None)
         by = {}
         for r in rows:
             by.setdefault((r["date"], r["code"]), []).append(r)
         for d in [d for d in kdays if d[:6] == ym]:
             D = iso(d)
-            for code, x, p, i, amt, above in hits.get(d, []):
+            for code, x, p, i, amt, above, crown in hits.get(d, []):
                 if not above:
                     continue
                 have = by.get((D, code))
@@ -135,6 +139,8 @@ def patch_gcross(P, kdays, sectors, known):
                 if have:
                     for r in have:
                         r["gc"] = tier
+                        if crown:
+                            r["crown"] = True
                     continue
                 bar_v = p["v"][i]
                 row = dict(date=D, name=x["stockName"], code=code, market=x["market"],
@@ -142,6 +148,8 @@ def patch_gcross(P, kdays, sectors, known):
                            amount_eok=round(amt), amount_date=D, amount_estimated=True,
                            volume=int(bar_v), volume_date=D, close=int(p["c"][i]), price_date=D,
                            trend_start=False, gc=tier)
+                if crown:
+                    row["crown"] = True
                 for n in s.MA_LIST:
                     v = p["ma"][n][i]
                     row[f"ma{n}"] = round(v) if v is not None else None
@@ -158,7 +166,7 @@ def patch_gcross(P, kdays, sectors, known):
     dp.write_text(json.dumps({"rows": days}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     last = kdays[-1]
     print(f"골든크로스(1,000억+) 표시 {sum(gc_count.values())}건 · {iso(last)}:",
-          ", ".join(f"{x['stockName']}{'★★' if a >= GC2 else '★'}" for _, x, _, _, a, ab in hits.get(last, []) if ab) or "없음")
+          ", ".join(f"{'👑' if cr else ''}{x['stockName']}{'★★' if a >= GC2 else '★'}" for _, x, _, _, a, ab, cr in hits.get(last, []) if ab) or "없음")
     return hits
 
 
@@ -166,7 +174,7 @@ def gc_analysis(hits, kdays, end, sectors, known):
     """골든크로스(1,000억+) 이후: 5일선이 20일선 위에 며칠 머물렀는지(유지), 깨졌는지, 그 뒤 수익률"""
     eps = []
     for d in kdays:
-        for code, x, p, i, amt, above in hits.get(d, []):
+        for code, x, p, i, amt, above, crown in hits.get(d, []):
             ma, c, days = p["ma"], p["c"], p["days"]
             last = max(k for k, dd in enumerate(days) if dd <= end)
             k = i
@@ -186,7 +194,7 @@ def gc_analysis(hits, kdays, end, sectors, known):
                 result="broke" if broke else "ongoing", hold=k - i + 1, end=iso(days[stop]),
                 ret=pct(c[i], c[stop]), max_gain=pct(c[i], max(win)),
                 r5=fwd(5), r10=fwd(10), r20=fwd(20),
-                full_date=iso(days[full]) if full is not None else None, above=above))
+                full_date=iso(days[full]) if full is not None else None, above=above, crown=crown))
 
     def summ(es):
         done = [e["hold"] for e in es if e["result"] == "broke"]
@@ -211,7 +219,9 @@ def gc_analysis(hits, kdays, end, sectors, known):
     others = [e for e in eps if not e["above"]]                 # 별표 조건(캔들이 5·20일선 위) 미충족 — 비교용
     eps = [e for e in eps if e["above"]]
     groups = {"★ 1,000억+": [e for e in eps if e["tier"] == 1], "★★ 2,000억+": [e for e in eps if e["tier"] == 2],
-              "(비교) 캔들이 5·20일선 위 아님": others}
+              "(비교) 캔들이 5·20일선 위 아님": others,
+              "👑 왕관 (20>60일선, 둘 다 우상향)": [e for e in eps if e["crown"]],
+              "★ 왕관 아님": [e for e in eps if not e["crown"]]}
     for e in eps:
         groups.setdefault(f"당시 {e['status']}", []).append(e)
         groups.setdefault(e["long"], []).append(e)
