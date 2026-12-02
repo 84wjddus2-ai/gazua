@@ -17,9 +17,11 @@
 </head>
 <body>
 <header class="hero">
-  <div class="brand"><img src="icons/icon.svg" alt="" width="44" height="44"><h1>가즈아!!</h1></div>
+  <div class="brand"><img src="icons/icon.svg" alt="" width="44" height="44"><h1>가즈아!!</h1>
+    <button id="bell" class="bell" type="button">🔔 알림 켜기</button></div>
   <p id="summary" class="summary">불러오는 중…</p>
 </header>
+<div id="pushbox" class="pushbox" hidden></div>
 <nav class="tabs" role="tablist">
   <button class="tab on" data-v="journal" role="tab" aria-selected="true">일지</button>
   <button class="tab" data-v="analysis" role="tab" aria-selected="false">전환 분석</button>
@@ -82,5 +84,6 @@
 </main>
 <script src="app.js"></script>
 <script src="analysis.js"></script>
+<script src="push.js"></script>
 </body>
 </html>
