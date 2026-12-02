@@ -244,6 +244,7 @@ def main():
                runs=dict(summary=run_sum(runs), big_summary=run_sum(big), big=big[::-1]),
                near=dict(summary=near_summary, episodes=near_eps),
                short=dict(summary=short_sum, episodes=short_eps))
+    (s.DATA / "runs.json").write_text(json.dumps({"rows": runs}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     (s.DATA / "transitions.json").write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
     for key, title in (("near", "정배열 직전 → 정배열"), ("short", "단기 정배열 → 직전 → 정배열")):
