@@ -91,9 +91,29 @@
     const secs = [['정배열', '완전 정배열', 'g'], ['정배열 직전', '정배열 직전 (200일선만 위)', 'y'], [N2, '정배열 직전 (다른 선 1~2개 어긋남)', 'o'], ['단기 정배열', '단기 정배열 (신규상장)', 's']];
     $('lists').innerHTML = secs.map(([st, title, c]) => {
       const rs = rows.filter((r) => r.status === st).sort((a, b) => (!!a.tracked - !!b.tracked) || b.amount_eok - a.amount_eok);
-      return `<section class="sec"><h3><span class="dot ${c}"></span>${title} <span class="cnt">${rs.length}</span></h3>${rs.length ? rs.map(card).join('') : '<p class="none">해당 종목 없음</p>'}</section>`;
+      if (!rs.length) return `<section class="sec"><h3 class="sec-h off"><span class="dot ${c}"></span>${title} <span class="cnt">0</span></h3><p class="none">해당 종목 없음</p></section>`;
+      const chip = (r, i) => `<button class="nchip${r.tracked ? ' out' : ''}" data-i="${i}">${esc(r.name)}${r.status === N2 && r.lag ? `<small>${esc(r.lag)}</small>` : ''}${r.trend_start ? '<i class="star" title="추세 시작">★</i>' : ''}</button>`;
+      return `<section class="sec">
+        <button class="sec-h" aria-expanded="false"><span class="dot ${c}"></span>${title} <span class="cnt">${rs.length}</span><span class="chev" aria-hidden="true">›</span></button>
+        <div class="nlist">${rs.map(chip).join('')}</div>
+        <div class="cards" hidden>${rs.map((r, i) => card(r).replace('<article class="stock', `<article data-i="${i}" class="stock`)).join('')}</div></section>`;
     }).join('');
   }
+
+  function openSec(sec, open) {
+    const h = sec.querySelector('.sec-h'), cards = sec.querySelector('.cards');
+    if (!cards) return;
+    cards.hidden = !open; h.setAttribute('aria-expanded', open); sec.classList.toggle('open', open);
+  }
+  $('lists').addEventListener('click', (e) => {
+    const h = e.target.closest('.sec-h'), n = e.target.closest('.nchip');
+    if (h) { const sec = h.closest('.sec'); openSec(sec, sec.querySelector('.cards').hidden); return; }
+    if (n) {
+      const sec = n.closest('.sec'); openSec(sec, true);
+      const el = sec.querySelector(`.stock[data-i="${n.dataset.i}"]`);
+      if (el) { el.scrollIntoView({behavior: 'smooth', block: 'start'}); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1200); }
+    }
+  });
 
   // ── 날짜별 막대 ──
   function chart() {
