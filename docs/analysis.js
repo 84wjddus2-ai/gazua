@@ -123,12 +123,38 @@
     }));
   }
 
+  function conv(d) {
+    const s = d.summary, g = d.groups;
+    const res = {up: ['상방 이탈', 'g'], down: ['하방 이탈', 'b'], undecided: ['미결정', 'n'], ongoing: ['진행 중', 'n']};
+    const rv = (e) => (e.r20 != null ? e.r20 : e.now_ret);
+    const row = (e) => `<div class="ep w"><div class="nm">${esc(e.name)}<small>${esc(e.market)} · ${esc(e.sector)}</small></div>
+      <div class="rt ${cls(rv(e))}" title="${e.r20 != null ? '20거래일 뒤' : '지금까지'} 수익률">${sign(rv(e))}${e.r20 != null ? '' : '<small> 현재</small>'}</div>
+      <div class="dt">${e.start.slice(2).replace(/-/g, '.')} 수렴 ${e.spread}% (전 ${e.spread_before}%) · VWMA ${e.vwma_above ? '위' : '아래'} · ${esc(e.long)}</div>
+      <div class="ex"><span class="dot ${res[e.result][1]}"></span>${res[e.result][0]}${e.result === 'up' || e.result === 'down' ? ` ${e.days}일` : ''}${e.full_date ? ` · ${md(e.full_date)} 정배열` : ''}</div></div>`;
+    const tr = (k, v) => `<tr><td>${esc(k)}</td><td>${v.total}</td><td>${dash(v.up_rate, '%')}</td><td class="${cls(v.r20_avg)}">${sign(v.r20_avg)}</td><td>${dash(v.r20_up, '%')}</td><td>${dash(v.full_rate, '%')}</td></tr>`;
+    const order = ['VWMA가 20일선 위', 'VWMA가 20일선 아래', '장기 정배열(60>100>200)', 'VWMA 위 + 장기 정배열', '장기선 혼조', '장기 역배열(200>100>60)', '장기선 없음'];
+    const years = [...new Set(d.episodes.map((e) => e.start.slice(0, 4)))].sort().reverse();
+    $('an-conv').innerHTML = `<h3>VWMA·이평선 수렴</h3><p class="sub">VWMA20과 5·20·60일선이 벌어져 있다가 3% 안으로 모인 날부터 20거래일 동안 어느 쪽으로 풀렸는지</p>
+      ${tiles([['사례', s.total, '건'], ['상방 이탈 비율', dash(s.up_rate), '%'], ['20일 뒤 평균', sign(s.r20_avg)], ['60일 안 정배열 도달', dash(s.full_rate), '%']])}
+      ${seg([['상방 이탈', s.up, 'g'], ['하방 이탈', s.down, 'b'], ['미결정·진행 중', s.undecided + s.ongoing, 'n']])}
+      <table class="lagtbl conv"><tr><th>수렴 당시</th><th>사례</th><th>상방</th><th>20일 뒤</th><th>20일 상승</th><th>정배열</th></tr>
+        ${tr('전체', s)}${order.filter((k) => g[k]).map((k) => tr(k, g[k])).join('')}</table>
+      <p class="note2">이탈까지 중앙값 ${dash(s.up_days_median, '거래일')}(상방) · 20일 뒤 수익률 중앙값 ${sign(s.r20_median)} · 5일 뒤 평균 ${sign(s.r5_avg)}, 10일 뒤 ${sign(s.r10_avg)}</p>
+      ${d.recent.length ? `<details class="eps" open><summary><span class="dot n"></span>최근 ${d.params.recent}거래일 수렴 시작 ${d.recent.length}종목</summary>${d.recent.map((e) =>
+        row(e).replace('</div></div>', ` · 지금 벌어짐 ${dash(e.now_spread, '%')}</div></div>`)).join('')}</details>` : ''}
+      ${years.map((y) => `<details class="eps" data-cy="${y}"><summary>${y}년 수렴 ${d.episodes.filter((e) => e.start.startsWith(y)).length}건</summary></details>`).join('')}`;
+    $('an-conv').querySelectorAll('details[data-cy]').forEach((el) => el.addEventListener('toggle', () => {
+      if (el.open && !el.dataset.done) { el.insertAdjacentHTML('beforeend', d.episodes.filter((e) => e.start.startsWith(el.dataset.cy)).reverse().map(row).join('')); el.dataset.done = 1; }
+    }));
+  }
+
   async function load() {
     try {
       const r = await fetch(`data/transitions.json?ts=${Date.now()}`, {cache: 'no-store'});
       const d = await r.json();
       $('an-asof').textContent = `${d.start} ~ ${d.asof} 기록 기준`;
       near({...d.near, after: d.after_days}); near({...d.near2, after: d.after_days, kind: 'near2'}, 'an-near2', '정배열 직전(기타) → 정배열', '200일선은 제자리, 5·20·60·100일선 중 1~2개가 어긋난 종목이 완전 정배열로 넘어갔는지'); short(d.short); hold(d.runs); loaded = true;
+      fetch(`data/converge.json?ts=${Date.now()}`, {cache: 'no-store'}).then((r) => r.json()).then(conv).catch(() => { $('an-conv').textContent = '수렴 분석 데이터를 불러오지 못했습니다.'; });
     } catch (e) { $('an-near').textContent = '분석 데이터를 불러오지 못했습니다.'; }
   }
 })();

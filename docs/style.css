@@ -128,3 +128,8 @@ details.eps summary{cursor:pointer;font-weight:700;font-size:14px;padding:4px 0;
 .lagtbl th:first-child,.lagtbl td:first-child{text-align:left}
 .lagtbl th{font-size:11px;color:var(--mute);font-weight:400}
 .lagtbl tr.strong td{font-weight:700;background:var(--soft)}
+.ep.w .dt,.ep.w .ex{grid-column:1/-1;text-align:left}
+.ep .rt small{font-weight:400;font-size:10px;color:var(--mute)}
+.lagtbl.conv{table-layout:fixed;font-size:12px}
+.lagtbl.conv th:first-child,.lagtbl.conv td:first-child{width:34%}
+.lagtbl.conv th,.lagtbl.conv td{padding:5px 2px;word-break:keep-all}
