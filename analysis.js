@@ -41,7 +41,7 @@
     const via = kind === 'short' && e.near_date ? ` · ${md(e.near_date)} 직전` : '';
     return `<div class="ep"><div class="nm">${esc(e.name)}<small>${esc(e.market)} · ${esc(e.sector)}</small></div>
       <div class="rt ${cls(e.ret)}">${sign(e.ret)}</div>
-      <div class="dt">${md(e.start)} → ${md(e.end)} · ${e.days}거래일${via}${e.fail_stage ? ` · ${e.fail_stage} 단계에서 하락` : ''}</div>
+      <div class="dt">${e.lag ? `${esc(e.lag)} · ` : ''}${md(e.start)} → ${md(e.end)} · ${e.days}거래일${via}${e.fail_stage ? ` · ${e.fail_stage} 단계에서 하락` : ''}</div>
       <div class="ex">${extra}</div></div>`;
   }
 
@@ -54,17 +54,20 @@
     }).join('');
   }
 
-  function near(d) {
+  function near(d, el = 'an-near', title = '정배열 직전 → 정배열', sub = '200일선만 위에 남은 종목이 완전 정배열로 넘어갔는지') {
     const s = d.summary;
-    $('an-near').innerHTML = `<h3>정배열 직전 → 정배열</h3><p class="sub">200일선만 위에 남은 종목이 완전 정배열로 넘어갔는지</p>
+    const lag = s.by_lag ? `<table class="lagtbl"><tr><th>어긋난 선</th><th>사례</th><th>도달</th><th>하락</th><th>도달률</th></tr>${Object.entries(s.by_lag).sort((x, y) => y[1].total - x[1].total).map(([k, v]) =>
+      `<tr><td>${esc(k)}</td><td>${v.total}</td><td>${v.success}</td><td>${v.fail}</td><td>${v.success + v.fail ? Math.round(v.success / (v.success + v.fail) * 100) + '%' : '-'}</td></tr>`).join('')}</table>` : '';
+    $(el).innerHTML = `<h3>${title}</h3><p class="sub">${sub}</p>
       ${tiles([['도달률', dash(s.success_rate), '%'], ['도달까지 (중앙값)', dash(s.days_success_median), '거래일'],
         ['도달 시 평균 수익률', sign(s.ret_success_avg)], ['하락 시 평균 수익률', sign(s.ret_fail_avg)],
         ['도달 후 정배열 유지 (중앙값)', dash(s.hold_median), '거래일'], ['사례', s.total, '건']])}
       ${seg([['정배열 도달', s.success, 'g'], ['직전에서 하락', s.fail, 'b'], ['진행 중', s.ongoing, 'n']])}
+      ${lag}
       ${hist(s.buckets)}
       <p class="note2">정배열 도달 뒤 ${d.after}거래일 평균 <b class="${cls(s.after_avg)}">${sign(s.after_avg)}</b> (${s.after_n}건 중 ${s.after_up}건 상승) ·
         하락했던 ${s.fail}건 중 <b>${s.fail_later_full}건</b>은 나중에 결국 정배열 · 하락까지 걸린 기간 중앙값 ${dash(s.days_fail_median, '거래일')}</p>
-      ${lists(d.episodes, 'near')}`;
+      ${lists(d.episodes, d.kind || 'near')}`;
   }
 
   function short(d) {
@@ -118,7 +121,7 @@
       const r = await fetch(`data/transitions.json?ts=${Date.now()}`, {cache: 'no-store'});
       const d = await r.json();
       $('an-asof').textContent = `${d.start} ~ ${d.asof} 기록 기준`;
-      near({...d.near, after: d.after_days}); short(d.short); hold(d.runs); loaded = true;
+      near({...d.near, after: d.after_days}); near({...d.near2, after: d.after_days, kind: 'near2'}, 'an-near2', '정배열 직전(기타) → 정배열', '20·60·100일선 중 하나만 자리가 어긋난 종목이 완전 정배열로 넘어갔는지'); short(d.short); hold(d.runs); loaded = true;
     } catch (e) { $('an-near').textContent = '분석 데이터를 불러오지 못했습니다.'; }
   }
 })();

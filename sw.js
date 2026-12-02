@@ -1,5 +1,5 @@
 // 가즈아!! 서비스워커: 앱 화면은 캐시 우선, data/*.json 은 network-first (오프라인이면 마지막 데이터)
-const C = 'gazua-v6';
+const C = 'gazua-v7';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'analysis.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png'];
 self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches.open(C).then((c) => c.addAll(SHELL))); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('gazua-') && k !== C).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });

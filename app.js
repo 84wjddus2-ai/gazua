@@ -1,5 +1,6 @@
 (() => {
   const $ = (id) => document.getElementById(id);
+  const N2 = '정배열 직전(기타)';
   const fmt = (n) => (n == null ? '-' : Math.round(n).toLocaleString('ko-KR'));
   const md = (d) => `${+d.slice(5, 7)}/${+d.slice(8, 10)}`;
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
@@ -19,10 +20,10 @@
   const count = (d, st) => (byDate[d] || []).filter((r) => r.status === st).length;
 
   function summary(d) {
-    const s = scanBy[d], al = count(d, '정배열'), nr = count(d, '정배열 직전');
+    const s = scanBy[d], al = count(d, '정배열'), nr = count(d, '정배열 직전'), n2 = count(d, N2);
     const n = s ? s.scanned : '-';
-    $('summary').innerHTML = `<b>${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일</b> 종가 기준, 거래대금 상위 <b>${n}</b>종목 중 정배열 <b>${al}</b>종목, 정배열 직전 <b>${nr}</b>종목`;
-    $('s-scan').textContent = n; $('s-al').textContent = al; $('s-near').textContent = nr;
+    $('summary').innerHTML = `<b>${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일</b> 종가 기준, 거래대금 상위 <b>${n}</b>종목 중 정배열 <b>${al}</b>종목, 정배열 직전 <b>${nr}</b>종목, 직전(기타) <b>${n2}</b>종목`;
+    $('s-scan').textContent = n; $('s-al').textContent = al; $('s-near').textContent = nr; $('s-near2').textContent = n2;
   }
 
   // ── 달력 ──
@@ -40,10 +41,10 @@
     for (let d = 1; d <= last; d++) {
       const iso = `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
       const has = !!(byDate[iso] || scanBy[iso]);
-      const al = count(iso, '정배열'), nr = count(iso, '정배열 직전');
+      const al = count(iso, '정배열'), nr = count(iso, '정배열 직전'), n2 = count(iso, N2);
       const top = (byDate[iso] || []).filter((r) => r.status !== '단기 정배열').slice(0, 2).map((r) => esc(r.name)).join('<br>');
       h += `<button class="day${has ? ' has' : ' empty'}${iso === sel ? ' sel' : ''}${iso === todayIso ? ' today' : ''}" data-d="${iso}" ${has ? '' : 'disabled'}>
-        <span class="n">${d}</span>${has ? `<span class="chips"><i class="chip g">${al}</i><i class="chip y">${nr}</i></span><span class="names">${top}</span>` : ''}</button>`;
+        <span class="n">${d}</span>${has ? `<span class="chips"><i class="chip g">${al}</i><i class="chip y">${nr}</i>${n2 ? `<i class="chip o">${n2}</i>` : ''}</span><span class="names">${top}</span>` : ''}</button>`;
     }
     $('days').innerHTML = h;
   }
@@ -70,10 +71,10 @@
       `<div class="mk ${l[2]}" style="left:${pos[i]}%"><i style="${l[2] ? '' : `background:${colors[l[0]]}`}"></i><span>${l[0]}</span></div>`).join('')}</div>`;
   }
   function card(r) {
-    const cls = r.status === '정배열' ? 'g' : r.status === '정배열 직전' ? 'y' : 's';
+    const cls = r.status === '정배열' ? 'g' : r.status === '정배열 직전' ? 'y' : r.status === N2 ? 'o' : 's';
     const dd = (x) => (x && x !== r.date ? `<em> ${md(x)}</em>` : '');
     return `<article class="stock ${cls}">
-      <div class="st-top"><div><span class="st-name">${esc(r.name)}</span>${r.trend_start ? '<span class="badge">추세 시작</span>' : ''}</div>
+      <div class="st-top"><div><span class="st-name">${esc(r.name)}</span>${r.trend_start ? '<span class="badge">추세 시작</span>' : ''}${r.status === N2 && r.lag ? `<span class="badge lag">${esc(r.lag)}</span>` : ''}</div>
       <span class="st-meta">${esc(r.market)} · ${esc(r.code)}${r.rank ? ` · ${r.rank}위` : ''}</span></div>
       <div class="sector">${esc(r.sector)}</div>
       <div class="nums">
@@ -85,7 +86,7 @@
   function lists(d) {
     $('dayTitle').textContent = `${d.slice(0, 4)}년 ${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일 기록`;
     const rows = byDate[d] || [];
-    const secs = [['정배열', '완전 정배열', 'g'], ['정배열 직전', '정배열 직전', 'y'], ['단기 정배열', '단기 정배열 (신규상장)', 's']];
+    const secs = [['정배열', '완전 정배열', 'g'], ['정배열 직전', '정배열 직전 (200일선만 위)', 'y'], [N2, '정배열 직전 (다른 선 1개 어긋남)', 'o'], ['단기 정배열', '단기 정배열 (신규상장)', 's']];
     $('lists').innerHTML = secs.map(([st, title, c]) => {
       const rs = rows.filter((r) => r.status === st).sort((a, b) => b.amount_eok - a.amount_eok);
       return `<section class="sec"><h3><span class="dot ${c}"></span>${title} <span class="cnt">${rs.length}</span></h3>${rs.length ? rs.map(card).join('') : '<p class="none">해당 종목 없음</p>'}</section>`;
@@ -95,11 +96,11 @@
   // ── 날짜별 막대 ──
   function chart() {
     const ds = dates();
-    const max = Math.max(1, ...ds.map((d) => count(d, '정배열') + count(d, '정배열 직전')));
+    const max = Math.max(1, ...ds.map((d) => count(d, '정배열') + count(d, '정배열 직전') + count(d, N2)));
     $('chart').innerHTML = ds.map((d) => {
-      const al = count(d, '정배열'), nr = count(d, '정배열 직전');
-      return `<button class="bar${d === sel ? ' sel' : ''}" data-d="${d}" title="${d} 정배열 ${al} · 직전 ${nr}">
-        <div class="g" style="height:${al / max * 100}%"></div><div class="y" style="height:${nr / max * 100}%"></div><label>${md(d)}</label></button>`;
+      const al = count(d, '정배열'), nr = count(d, '정배열 직전'), n2 = count(d, N2);
+      return `<button class="bar${d === sel ? ' sel' : ''}" data-d="${d}" title="${d} 정배열 ${al} · 직전 ${nr} · 직전(기타) ${n2}">
+        <div class="g" style="height:${al / max * 100}%"></div><div class="y" style="height:${nr / max * 100}%"></div><div class="o" style="height:${n2 / max * 100}%"></div><label>${md(d)}</label></button>`;
     }).join('');
     $('chart').scrollLeft = 1e6;
   }
