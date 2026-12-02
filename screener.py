@@ -4,6 +4,7 @@
 분류 (종가 기준 단순이동평균 5·20·60·100·200일):
   정배열        종가 > MA5 > MA20 > MA60 > MA100 > MA200
   정배열 직전   MA200만 빼면 정배열인데 MA200이 아직 MA100 위에 있음
+  정배열 직전(기타)  종가>MA5>MA20은 지키고, MA20·60·100 중 하나만 제자리를 벗어남(예: 60일선만 아래에 처짐)
   단기 정배열   상장 기간이 짧아 MA200이 없고 종가 > MA5 > MA20 > MA60 (> MA100, 있으면)
   추세 시작     정배열이 최근 10거래일 안에 처음 완성 + MA20·MA60이 5거래일 전보다 높음
 그 외 종목은 저장하지 않는다.
@@ -168,21 +169,39 @@ def full_aligned(closes):
     return chain([closes[-1]] + mas)
 
 
+NEAR = "정배열 직전"
+NEAR2 = "정배열 직전(기타)"
+SHORT = "단기 정배열"
+
+
+def classify(c, m):
+    """(상태, 어긋난 선 설명) — 해당 없음이면 (None, None). m: {5:..,20:..,60:..,100:..,200:..}"""
+    if m[200] is not None:
+        full = [c, m[5], m[20], m[60], m[100], m[200]]
+        if chain(full):
+            return "정배열", None
+        if chain(full[:5]) and m[200] > m[100]:
+            return NEAR, "200일선 위"
+        # 정배열 직전(기타): 종가>5일선>20일선은 지키고, 20·60·100일선 중 하나만 제자리를 벗어남
+        if not chain(full[:3]):
+            return None, None
+        cands = [i for i in (2, 3, 4) if chain(full[:i] + full[i + 1:])]
+        if not cands:
+            return None, None
+        names = [None, 5, 20, 60, 100, 200]
+        if len(cands) == 2:
+            return NEAR2, f"{names[cands[0]]}·{names[cands[1]]}일선 역전"
+        i = cands[0]
+        return NEAR2, f"{names[i]}일선 {'위' if full[i] > full[i - 1] else '아래'}"
+    short = [c, m[5], m[20], m[60]] + ([m[100]] if m[100] else [])
+    return (SHORT, None) if chain(short) else (None, None)
+
+
 def analyze(closes):
     mas = {n: sma(closes, n) for n in MA_LIST}
-    c = closes[-1]
-    if mas[200] is not None:
-        if chain([c, mas[5], mas[20], mas[60], mas[100], mas[200]]):
-            status = "정배열"
-        elif chain([c, mas[5], mas[20], mas[60], mas[100]]) and mas[200] > mas[100]:
-            status = "정배열 직전"
-        else:
-            return None
-    else:
-        short = [c, mas[5], mas[20], mas[60]] + ([mas[100]] if mas[100] else [])
-        if not chain(short):
-            return None
-        status = "단기 정배열"
+    status, lag = classify(closes[-1], mas)
+    if not status:
+        return None
 
     trend = False
     if status == "정배열" and len(closes) >= 200 + FRESH_DAYS + 1:
@@ -190,7 +209,7 @@ def analyze(closes):
         prev = closes[:-SLOPE_DAYS]
         trend = (not all(past)
                  and mas[20] > sma(prev, 20) and mas[60] > sma(prev, 60))
-    return status, mas, trend
+    return status, mas, trend, lag
 
 
 def main():
@@ -246,22 +265,23 @@ def main():
         res = analyze(closes)
         if not res:
             continue
-        status, mas, trend = res
+        status, mas, trend, lag = res
         code = s["itemCode"]
         row = dict(date=iso, name=s["stockName"], code=code, market=s["market"],
                    sector=known.get(code) or sectors.get(code, "-"), status=status, rank=rank,
                    amount_eok=round(value / 1e8), amount_date=iso,
                    volume=int(vol), volume_date=iso, close=int(close), price_date=iso,
-                   trend_start=trend)
+                   trend_start=trend, lag=lag)
         for n in MA_LIST:
             row[f"ma{n}"] = round(mas[n]) if mas[n] else None
         rows.append(row)
 
-    order = {"정배열": 0, "정배열 직전": 1, "단기 정배열": 2}
+    order = {"정배열": 0, NEAR: 1, NEAR2: 2, SHORT: 3}
     rows.sort(key=lambda r: (order[r["status"]], -r["amount_eok"]))
     aligned = sum(r["status"] == "정배열" for r in rows)
     near = sum(r["status"] == "정배열 직전" for r in rows)
-    short = sum(r["status"] == "단기 정배열" for r in rows)
+    short = sum(r["status"] == SHORT for r in rows)
+    near2 = sum(r["status"] == NEAR2 for r in rows)
     note = ("네이버 증권 기준, 코스피+코스닥 거래대금 상위 100(ETF·ETN·스팩 제외, 우선주 포함), "
             f"이평선 5·20·60·100·200일{'' if after_close else ' · 장중 값'}")
 
@@ -271,14 +291,14 @@ def main():
     sp = DATA / "scans.json"
     scans = json.loads(sp.read_text(encoding="utf-8"))["rows"] if sp.exists() else []
     scans = [r for r in scans if r["date"] != iso] + [dict(date=iso, scanned=scanned, aligned=aligned,
-                                                           near=near, short=short, note=note)]
+                                                           near=near, near2=near2, short=short, note=note)]
     scans.sort(key=lambda r: r["date"])
     (DATA / "journal.json").write_text(json.dumps({"rows": journal}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     sp.write_text(json.dumps({"rows": scans}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
-    print(f"{iso} 검사 {scanned} · 정배열 {aligned} · 직전 {near} · 단기 {short}")
+    print(f"{iso} 검사 {scanned} · 정배열 {aligned} · 직전 {near} · 직전(기타) {near2} · 단기 {short}")
     for r in rows:
-        print(f"  [{r['status']}{' · 추세 시작' if r['trend_start'] else ''}] {r['name']}({r['code']}, {r['market']}) "
+        print(f"  [{r['status']}{' · ' + r['lag'] if r['lag'] and r['status'] == NEAR2 else ''}{' · 추세 시작' if r['trend_start'] else ''}] {r['name']}({r['code']}, {r['market']}) "
               f"{r['sector']} · 거래대금 {r['amount_eok']:,}억 · 거래량 {r['volume']:,}")
     print("기술적 분류일 뿐 매수 추천이 아닙니다.")
 

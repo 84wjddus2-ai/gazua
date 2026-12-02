@@ -4,7 +4,8 @@
 일지(journal.json)에 '정배열 직전' 또는 '단기 정배열'로 처음 기록된 날을 출발점으로 잡고,
 그 뒤 종목의 매일 이평선 상태를 일봉 전체로 추적한다(거래대금 상위 100에서 빠진 날도 추적).
 
-  직전 → 정배열   성공: 정배열(종가>5>20>60>100>200) 도달
+  직전 → 정배열   (정배열 직전 = 200일선만 위, 정배열 직전(기타) = 20·60·100일선 중 하나만 어긋남 — 따로 집계)
+                  성공: 정배열(종가>5>20>60>100>200) 도달
                   하락: 정배열 전에 5일선이 20일선 아래로 내려감(데드크로스) = 직전 단계에서 다시 하락
                   진행 중: 아직 둘 다 아님
   단기 → 직전 → 정배열 (신규상장)
@@ -40,20 +41,8 @@ def series(chart, end):
     for x in c:
         pre.append(pre[-1] + x)
     ma = {n: [(pre[i + 1] - pre[i + 1 - n]) / n if i + 1 >= n else None for i in range(len(c))] for n in s.MA_LIST}
-    status = []
-    for i in range(len(c)):
-        m = {n: ma[n][i] for n in s.MA_LIST}
-        if m[200] is not None:
-            if s.chain([c[i], m[5], m[20], m[60], m[100], m[200]]):
-                status.append("정배열")
-            elif s.chain([c[i], m[5], m[20], m[60], m[100]]) and m[200] > m[100]:
-                status.append("직전")
-            else:
-                status.append("")
-        elif s.chain([c[i], m[5], m[20], m[60]] + ([m[100]] if m[100] else [])):
-            status.append("단기")
-        else:
-            status.append("")
+    code_of = {"정배열": "정배열", s.NEAR: "직전", s.NEAR2: "직전2", s.SHORT: "단기"}
+    status = [code_of.get(s.classify(c[i], {n: ma[n][i] for n in s.MA_LIST})[0], "") for i in range(len(c))]
     dead = [ma[5][i] is not None and ma[20][i] is not None and ma[5][i] < ma[20][i] for i in range(len(c))]
     # 이평선 배열(5>20>60>100>200)만 유지되는지 — 정배열 '유지' 판정용 (종가가 하루 5일선 밑으로 빠지는 건 무시)
     mach = [s.chain([ma[n][i] for n in s.MA_LIST]) for i in range(len(c))]
@@ -123,7 +112,7 @@ def main():
     starts = {}
     meta = {}
     for r in sorted(journal, key=lambda r: r["date"]):
-        if r["status"] in ("정배열 직전", "단기 정배열"):
+        if r["status"] in (s.NEAR, s.NEAR2, s.SHORT):
             starts.setdefault((r["code"], r["status"]), []).append(r["date"].replace("-", ""))
         meta[r["code"]] = (r["name"], r["market"], r["sector"])
     full_dates = {}
@@ -141,7 +130,7 @@ def main():
     with ThreadPoolExecutor(12) as ex:
         charts = dict(ex.map(chart, codes))
 
-    near_eps, short_eps = [], []
+    near_eps, near2_eps, short_eps = [], [], []
     for (code, kind), dates in sorted(starts.items()):
         if not charts.get(code):
             continue
@@ -157,7 +146,7 @@ def main():
             near_day = None
             result, j = "ongoing", len(days) - 1
             for k in range(i0 + 1, len(days)):
-                if kind == "단기 정배열" and status[k] == "직전" and near_day is None:
+                if kind == s.SHORT and status[k] == "직전" and near_day is None:
                     near_day = k
                 if status[k] == "정배열":
                     result, j = "success", k
@@ -176,8 +165,10 @@ def main():
                 later = {st_: next((iso(days[k]) for k in range(j + 1, len(days)) if status[k] == st_), None)
                          for st_ in ("직전", "정배열")}
                 ep["later_near"], ep["later_full"] = later["직전"], later["정배열"]
-            if kind == "정배열 직전":
-                near_eps.append(ep)
+            if kind == s.NEAR2:
+                ep["lag"] = next((r.get("lag") for r in journal if r["code"] == code and r["date"] == iso(d0) and r["status"] == kind), None)
+            if kind in (s.NEAR, s.NEAR2):
+                (near_eps if kind == s.NEAR else near2_eps).append(ep)
             else:
                 ep["via_near"] = near_day is not None
                 ep["near_date"] = iso(days[near_day]) if near_day is not None else None
@@ -236,18 +227,30 @@ def main():
         near_days_median=(round(st.median([e["near_days"] for e in short_eps if e["via_near"]]), 1)
                           if any(e["via_near"] for e in short_eps) else None),
     )
-    near_summary = summarize(near_eps)
-    near_summary.update(hold_median=round(st.median(near_hold), 1) if near_hold else None,
-                        hold_avg=round(sum(near_hold) / len(near_hold), 1) if near_hold else None,
-                        hold_ongoing=sum(1 for e in near_ok if e["hold_ongoing"]))
+    def with_hold(eps):
+        sm = summarize(eps)
+        ok = [e for e in eps if e["result"] == "success"]
+        hs = [e["hold"] for e in ok if not e["hold_ongoing"]]
+        sm.update(hold_median=round(st.median(hs), 1) if hs else None,
+                  hold_avg=round(sum(hs) / len(hs), 1) if hs else None,
+                  hold_ongoing=sum(1 for e in ok if e["hold_ongoing"]))
+        return sm
+
+    near_summary = with_hold(near_eps)
+    near2_summary = with_hold(near2_eps)
+    near2_summary["by_lag"] = {}
+    for e in near2_eps:
+        b = near2_summary["by_lag"].setdefault(e.get("lag") or "-", dict(total=0, success=0, fail=0, ongoing=0))
+        b["total"] += 1; b[e["result"]] += 1
     out = dict(asof=iso(end), start=min(r["date"] for r in journal), after_days=AFTER, big_eok=BIG,
                runs=dict(summary=run_sum(runs), big_summary=run_sum(big), big=big[::-1]),
                near=dict(summary=near_summary, episodes=near_eps),
+               near2=dict(summary=near2_summary, episodes=near2_eps),
                short=dict(summary=short_sum, episodes=short_eps))
     (s.DATA / "runs.json").write_text(json.dumps({"rows": runs}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     (s.DATA / "transitions.json").write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
-    for key, title in (("near", "정배열 직전 → 정배열"), ("short", "단기 정배열 → 직전 → 정배열")):
+    for key, title in (("near", "정배열 직전 → 정배열"), ("near2", "정배열 직전(기타) → 정배열"), ("short", "단기 정배열 → 직전 → 정배열")):
         print(title, json.dumps(out[key]["summary"], ensure_ascii=False))
     print("정배열 유지 전체", json.dumps(out["runs"]["summary"], ensure_ascii=False))
     print(f"정배열 유지 {BIG}억+", json.dumps(out["runs"]["big_summary"], ensure_ascii=False))
