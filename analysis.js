@@ -27,15 +27,15 @@
       <div class="lg">${parts.map(([label, n, c]) => `<span><span class="dot ${c}"></span>${label} ${n}건</span>`).join('')}</div>`;
   }
 
-  function hist(b) {
+  function hist(b, label = '정배열 도달까지 걸린 기간 (사례 수)') {
     const ks = Object.keys(b), max = Math.max(1, ...Object.values(b));
-    return `<p class="hlabel">정배열 도달까지 걸린 기간 (사례 수)</p><div class="hist">${ks.map((k) =>
+    return `<p class="hlabel">${label}</p><div class="hist">${ks.map((k) =>
       `<div class="col" title="${k}: ${b[k]}건"><i style="height:${b[k] / max * 100}%"></i><b style="bottom:calc(${b[k] / max * 100}% + 2px)">${b[k]}</b><span>${k}</span></div>`).join('')}</div>`;
   }
 
   function row(e, kind) {
     let extra = '';
-    if (e.result === 'success') extra = e.after_days ? `이후 ${e.after_days}일 <span class="${cls(e.after)}">${sign(e.after)}</span>` : '';
+    if (e.result === 'success') extra = `유지 ${e.hold}일${e.hold_ongoing ? '+' : ''}` + (e.after_days ? ` · 이후 ${e.after_days}일 <span class="${cls(e.after)}">${sign(e.after)}</span>` : '');
     if (e.result === 'fail') extra = e.later_full ? `${md(e.later_full)} 결국 정배열` : e.later_near ? `${md(e.later_near)} 직전 재진입` : '';
     if (e.result === 'ongoing') extra = '진행 중';
     const via = kind === 'short' && e.near_date ? ` · ${md(e.near_date)} 직전` : '';
@@ -58,7 +58,8 @@
     const s = d.summary;
     $('an-near').innerHTML = `<h3>정배열 직전 → 정배열</h3><p class="sub">200일선만 위에 남은 종목이 완전 정배열로 넘어갔는지</p>
       ${tiles([['도달률', dash(s.success_rate), '%'], ['도달까지 (중앙값)', dash(s.days_success_median), '거래일'],
-        ['도달 시 평균 수익률', sign(s.ret_success_avg)], ['하락 시 평균 수익률', sign(s.ret_fail_avg)]])}
+        ['도달 시 평균 수익률', sign(s.ret_success_avg)], ['하락 시 평균 수익률', sign(s.ret_fail_avg)],
+        ['도달 후 정배열 유지 (중앙값)', dash(s.hold_median), '거래일'], ['사례', s.total, '건']])}
       ${seg([['정배열 도달', s.success, 'g'], ['직전에서 하락', s.fail, 'b'], ['진행 중', s.ongoing, 'n']])}
       ${hist(s.buckets)}
       <p class="note2">정배열 도달 뒤 ${d.after}거래일 평균 <b class="${cls(s.after_avg)}">${sign(s.after_avg)}</b> (${s.after_n}건 중 ${s.after_up}건 상승) ·
@@ -81,12 +82,43 @@
       ${lists(d.episodes, 'short')}`;
   }
 
+  function runRow(r) {
+    return `<div class="ep"><div class="nm">${esc(r.name)}<small>${esc(r.market)} · ${esc(r.sector)}</small></div>
+      <div class="rt ${cls(r.ret)}">${sign(r.ret)}</div>
+      <div class="dt">${r.entry.slice(2).replace(/-/g, '.')} → ${r.ongoing ? '유지 중' : md(r.exit)} · 유지 ${r.days}거래일${r.ongoing ? '+' : ''} · 최고 ${sign(r.max_gain)}</div>
+      <div class="ex">최대 ${Math.round(r.top_amount).toLocaleString('ko-KR')}억</div></div>`;
+  }
+
+  function hold(d) {
+    const a = d.summary, b = d.big_summary;
+    const t = (x) => [['유지 (중앙값)', dash(x.days_median), '거래일'], ['유지 (평균)', dash(x.days_avg), '거래일'],
+      ['끝날 때 평균 수익률', sign(x.ret_avg)], ['구간 중 평균 최고', sign(x.max_gain_avg)]];
+    $('an-hold').innerHTML = `<h3>정배열 유지기간</h3><p class="sub">정배열이 된 날부터 이평선 배열이 깨질 때까지 · 전체 ${a.total}구간 (유지 중 ${a.ongoing})</p>
+      ${tiles(t(a))}
+      <p class="note2">끝난 ${a.ended}구간 중 ${a.ret_up}구간(${Math.round(a.ret_up / Math.max(1, a.ended) * 100)}%)이 진입가보다 높게 끝남</p>
+      ${hist(a.buckets, '유지 기간별 구간 수 (끝난 구간)')}`;
+    const years = [...new Set(d.big.map((r) => r.entry.slice(0, 4)))].sort().reverse();
+    const counts = {}; d.big.forEach((r) => { counts[r.name] = (counts[r.name] || 0) + 1; });
+    const top = Object.entries(counts).sort((x, y) => y[1] - x[1]).slice(0, 12);
+    const live = d.big.filter((r) => r.ongoing);
+    $('an-big').innerHTML = `<h3>거래대금 1,000억+ 정배열 종목</h3><p class="sub">정배열 구간 중 거래대금 1,000억 이상인 날이 있던 ${b.total}구간 · ${Object.keys(counts).length}종목</p>
+      ${tiles(t(b))}
+      <p class="note2">끝난 ${b.ended}구간 중 ${b.ret_up}구간(${Math.round(b.ret_up / Math.max(1, b.ended) * 100)}%)이 진입가보다 높게 끝남<br>
+        자주 나온 종목: ${top.map(([n, c]) => `${esc(n)} ${c}`).join(' · ')}</p>
+      ${hist(b.buckets, '유지 기간별 구간 수 (끝난 구간)')}
+      ${live.length ? `<details class="eps" open><summary><span class="dot g"></span>지금 정배열 유지 중 ${live.length}종목</summary>${live.map(runRow).join('')}</details>` : ''}
+      ${years.map((y) => `<details class="eps" data-y="${y}"><summary>${y}년 진입 ${d.big.filter((r) => r.entry.startsWith(y)).length}구간</summary></details>`).join('')}`;
+    $('an-big').querySelectorAll('details[data-y]').forEach((el) => el.addEventListener('toggle', () => {
+      if (el.open && !el.dataset.done) { el.insertAdjacentHTML('beforeend', d.big.filter((r) => r.entry.startsWith(el.dataset.y)).map(runRow).join('')); el.dataset.done = 1; }
+    }));
+  }
+
   async function load() {
     try {
       const r = await fetch(`data/transitions.json?ts=${Date.now()}`, {cache: 'no-store'});
       const d = await r.json();
-      $('an-asof').textContent = `${d.asof} 종가까지 추적`;
-      near({...d.near, after: d.after_days}); short(d.short); loaded = true;
+      $('an-asof').textContent = `${d.start} ~ ${d.asof} 기록 기준`;
+      near({...d.near, after: d.after_days}); short(d.short); hold(d.runs); loaded = true;
     } catch (e) { $('an-near').textContent = '분석 데이터를 불러오지 못했습니다.'; }
   }
 })();
