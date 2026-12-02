@@ -144,5 +144,15 @@
     if (ds.length) select(ds.at(-1)); else $('summary').textContent = '아직 기록이 없습니다.';
   }).catch(() => { $('summary').textContent = '데이터를 불러오지 못했습니다. 인터넷 연결을 확인하세요.'; });
 
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  // 새 버전이 올라오면 자동으로 새로고침 (설치한 앱을 다시 열 때도 확인)
+  if ('serviceWorker' in navigator) {
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !reloaded) { reloaded = true; location.reload(); } });
+    navigator.serviceWorker.register('sw.js', {updateViaCache: 'none'}).then((reg) => {
+      const check = () => reg.update().catch(() => {});
+      check();
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+    }).catch(() => {});
+  }
 })();

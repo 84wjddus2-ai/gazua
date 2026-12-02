@@ -147,3 +147,4 @@ details.eps summary{cursor:pointer;font-weight:700;font-size:14px;padding:4px 0;
 .sec.open .nlist{display:none}
 .stock.flash{box-shadow:0 0 0 2px var(--navy)}
 @media (prefers-color-scheme:dark){.stock.flash{box-shadow:0 0 0 2px var(--yellow)}}
+.ver{font-size:11px;color:var(--mute);margin-top:10px}
