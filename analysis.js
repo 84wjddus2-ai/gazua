@@ -148,12 +148,38 @@
     }));
   }
 
+  function gcross(d) {
+    const s = d.summary, g = d.groups;
+    const st = (e) => (e.tier === 2 ? '★★' : '★');
+    const row = (e) => `<div class="ep w"><div class="nm">${esc(e.name)} <span class="gst">${st(e)}</span><small>${esc(e.market)} · ${esc(e.sector)}</small></div>
+      <div class="rt ${cls(e.ret)}" title="${e.result === 'broke' ? '깨진 날' : '지금까지'} 수익률">${sign(e.ret)}${e.result === 'broke' ? '' : '<small> 현재</small>'}</div>
+      <div class="dt">${e.start.slice(2).replace(/-/g, '.')} 골든크로스 · ${Math.round(e.amount).toLocaleString('ko-KR')}억 · 당시 ${esc(e.status)}</div>
+      <div class="ex"><span class="dot ${e.result === 'broke' ? 'b' : 'g'}"></span>${e.result === 'broke' ? `${md(e.end)} 깨짐 · ${e.hold}일 유지` : `<b>${e.hold}일째 유지 중</b>`} · 최고 ${sign(e.max_gain)}${e.r20 != null ? ` · 20일 뒤 ${sign(e.r20)}` : ''}${e.full_date ? ` · ${md(e.full_date)} 정배열` : ''}</div></div>`;
+    const tr = (k, v) => `<tr><td>${esc(k)}</td><td>${v.total}</td><td>${dash(v.hold_median, '일')}</td><td class="${cls(v.r20_avg)}">${sign(v.r20_avg)}</td><td>${dash(v.r20_up, '%')}</td><td>${dash(v.full_rate, '%')}</td></tr>`;
+    const order = ['★ 1,000억+', '★★ 2,000억+', '당시 정배열', '당시 정배열 직전', '당시 정배열 직전(기타)', '당시 해당 없음', '장기 정배열(60>100>200)', '장기선 혼조', '장기 역배열(200>100>60)'];
+    const years = [...new Set(d.episodes.map((e) => e.start.slice(0, 4)))].sort().reverse();
+    $('an-gc').innerHTML = `<h3>★ 5·20 골든크로스 이후</h3><p class="sub">거래대금 1,000억+ 종목이 골든크로스를 낸 뒤 5일선이 20일선 위에 며칠 머물렀는지, 그동안 성과</p>
+      ${tiles([['사례', s.total, '건'], ['유지 기간 (중앙값)', dash(s.hold_median), '거래일'], ['20일 뒤 평균', sign(s.r20_avg)], ['20일 뒤 오른 비율', dash(s.r20_up), '%'],
+        ['깨질 때 평균', sign(s.ret_broke_avg)], ['유지 중 평균 최고', sign(s.max_gain_avg)]])}
+      ${seg([['지금 유지 중', s.ongoing, 'g'], ['깨짐', s.broke, 'b']])}
+      ${hist(s.buckets, '깨질 때까지 유지한 기간 (깨진 사례 수)')}
+      <p class="note2">5일 뒤 평균 ${sign(s.r5_avg)} (오른 비율 ${dash(s.r5_up, '%')}) · 10일 뒤 ${sign(s.r10_avg)} (${dash(s.r10_up, '%')}) · 깨질 때 진입가보다 높았던 비율 ${dash(s.ret_broke_up, '%')} · 60일 안 정배열 도달 ${dash(s.full_rate, '%')}</p>
+      <table class="lagtbl conv"><tr><th>구분</th><th>사례</th><th>유지</th><th>20일 뒤</th><th>20일 상승</th><th>정배열</th></tr>
+        ${tr('전체', s)}${order.filter((k) => g[k]).map((k) => tr(k, g[k])).join('')}</table>
+      ${d.ongoing.length ? `<details class="eps" open><summary><span class="dot g"></span>지금 유지 중 ${d.ongoing.length}종목</summary>${d.ongoing.map(row).join('')}</details>` : ''}
+      ${years.map((y) => `<details class="eps" data-gy="${y}"><summary>${y}년 골든크로스 ${d.episodes.filter((e) => e.start.startsWith(y)).length}건</summary></details>`).join('')}`;
+    $('an-gc').querySelectorAll('details[data-gy]').forEach((el) => el.addEventListener('toggle', () => {
+      if (el.open && !el.dataset.done) { el.insertAdjacentHTML('beforeend', d.episodes.filter((e) => e.start.startsWith(el.dataset.gy)).reverse().map(row).join('')); el.dataset.done = 1; }
+    }));
+  }
+
   async function load() {
     try {
       const r = await fetch(`data/transitions.json?ts=${Date.now()}`, {cache: 'no-store'});
       const d = await r.json();
       $('an-asof').textContent = `${d.start} ~ ${d.asof} 기록 기준`;
       near({...d.near, after: d.after_days}); near({...d.near2, after: d.after_days, kind: 'near2'}, 'an-near2', '정배열 직전(기타) → 정배열', '200일선은 제자리, 5·20·60·100일선 중 1~2개가 어긋난 종목이 완전 정배열로 넘어갔는지'); short(d.short); hold(d.runs); loaded = true;
+      fetch(`data/gcross.json?ts=${Date.now()}`, {cache: 'no-store'}).then((r) => r.json()).then(gcross).catch(() => { $('an-gc').textContent = '골든크로스 분석 데이터를 불러오지 못했습니다.'; });
       fetch(`data/converge.json?ts=${Date.now()}`, {cache: 'no-store'}).then((r) => r.json()).then(conv).catch(() => { $('an-conv').textContent = '수렴 분석 데이터를 불러오지 못했습니다.'; });
     } catch (e) { $('an-near').textContent = '분석 데이터를 불러오지 못했습니다.'; }
   }
