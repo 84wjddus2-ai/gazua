@@ -82,6 +82,79 @@ def long_state(ma, i, c):
     return "장기선 혼조"
 
 
+GC1, GC2 = 1000, 2000          # 골든크로스 별표 기준 거래대금(억): ★ / ★★
+GC = "골든크로스"
+
+
+def patch_gcross(P, kdays, sectors, known):
+    """5일선이 20일선을 아래에서 위로 뚫은 날(골든크로스) + 거래대금 1,000억 이상 종목을
+    앱용 월별 파일(j/YYYY-MM.json)과 날짜 요약(days.json)에 표시한다.
+    이미 그날 기록된 종목은 gc=1(★)/2(★★)만 붙이고, 없으면 '골든크로스' 행을 새로 넣는다.
+    analysis.py 의 publish() 가 월별 파일을 새로 쓴 뒤에 돌아야 한다(매일 순서: screener → analysis → converge)."""
+    hits = {}
+    for code, (x, p) in P.items():
+        ma, idx = p["ma"], p["_idx"]
+        for d in kdays:
+            i = idx.get(d)
+            if not i:
+                continue
+            a5, a20, b5, b20 = ma[5][i], ma[20][i], ma[5][i - 1], ma[20][i - 1]
+            if None in (a5, a20, b5, b20) or not (b5 <= b20 and a5 > a20):
+                continue
+            amt = p["amt"][i] / 1e8
+            if amt < GC1:
+                continue
+            hits.setdefault(d, []).append((code, x, p, i, amt))
+    jd = s.DATA / "j"
+    months = sorted({d[:6] for d in kdays})
+    gc_count = {}
+    for ym in months:
+        f = jd / f"{ym[:4]}-{ym[4:]}.json"
+        rows = json.loads(f.read_text(encoding="utf-8"))["rows"] if f.exists() else []
+        rows = [r for r in rows if r["status"] != GC]
+        for r in rows:
+            r.pop("gc", None)
+        by = {}
+        for r in rows:
+            by.setdefault((r["date"], r["code"]), []).append(r)
+        for d in [d for d in kdays if d[:6] == ym]:
+            D = iso(d)
+            for code, x, p, i, amt in hits.get(d, []):
+                have = by.get((D, code))
+                real = max((r["amount_eok"] for r in have or [] if not r.get("amount_estimated")), default=None)
+                tier = 2 if (real or amt) >= GC2 else 1 if (real or amt) >= GC1 else 0
+                if not tier:
+                    continue
+                gc_count[D] = gc_count.get(D, 0) + 1
+                if have:
+                    for r in have:
+                        r["gc"] = tier
+                    continue
+                bar_v = p["v"][i]
+                row = dict(date=D, name=x["stockName"], code=code, market=x["market"],
+                           sector=known.get(code) or sectors.get(code, "-"), status=GC, rank=None,
+                           amount_eok=round(amt), amount_date=D, amount_estimated=True,
+                           volume=int(bar_v), volume_date=D, close=int(p["c"][i]), price_date=D,
+                           trend_start=False, gc=tier)
+                for n in s.MA_LIST:
+                    v = p["ma"][n][i]
+                    row[f"ma{n}"] = round(v) if v is not None else None
+                rows.append(row)
+        f.write_text(json.dumps({"rows": rows}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    dp = s.DATA / "days.json"
+    days = json.loads(dp.read_text(encoding="utf-8"))["rows"]
+    have_days = {x["d"] for x in days}
+    for x in days:
+        x["gc"] = gc_count.get(x["d"], 0)
+    for D in sorted(set(gc_count) - have_days):
+        days.append(dict(d=D, scanned=None, al=0, nr=0, n2=0, sh=0, t=0, names=[], gc=gc_count[D]))
+    days.sort(key=lambda x: x["d"])
+    dp.write_text(json.dumps({"rows": days}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    last = kdays[-1]
+    print(f"골든크로스(1,000억+) 표시 {sum(gc_count.values())}건 · {iso(last)}:",
+          ", ".join(f"{x['stockName']}{'★★' if a >= GC2 else '★'}" for _, x, _, _, a in hits.get(last, [])) or "없음")
+
+
 def main():
     start = sys.argv[1] if len(sys.argv) > 1 else "20250101"
     stocks = [x for x in s.listing() if not s.excluded(x)]
@@ -183,6 +256,7 @@ def main():
     for e in eps:
         if e["vwma_above"] and e["long"].startswith("장기 정배열"):
             groups.setdefault("VWMA 위 + 장기 정배열", []).append(e)
+    patch_gcross(P, kdays, sectors, known)
     recent_from = kdays[max(0, len(kdays) - RECENT)]
     out = dict(asof=iso(end), start=iso(kdays[0]), params=dict(tight=TIGHT, wide=WIDE, lookback=LOOKBACK, horizon=HORIZON, recent=RECENT),
                summary=summ(eps), groups={k: summ(v) for k, v in groups.items()},

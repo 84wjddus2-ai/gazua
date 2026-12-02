@@ -8,7 +8,7 @@ GitHub 예약 실행은 몇 분~수십 분 늦게 시작될 수 있습니다. �
 ```bash
 python3 screener.py      # 오늘 검색 → docs/data/journal.json·scans.json (휴장이면 HOLIDAY, 종료코드 3 → 여기서 끝)
 python3 analysis.py      # 추적 기록 + 전환 분석 → transitions.json, runs.json, days.json, j/YYYY-MM.json (약 2분)
-python3 converge.py      # VWMA·이평선 수렴 → converge.json (약 5분)
+python3 converge.py      # VWMA·이평선 수렴 → converge.json + 골든크로스 ★/★★ 표시 (약 5분, analysis.py 다음에)
 git add docs/data && git commit -m "data YYYY-MM-DD" && git push origin main
 git push -f origin $(git subtree split --prefix docs HEAD):refs/heads/gh-pages
 node .github/scripts/send-push.js   # 웹 푸시 (비밀값 VAPID_PRIVATE_KEY, PUSH_SUBSCRIPTIONS 필요)
