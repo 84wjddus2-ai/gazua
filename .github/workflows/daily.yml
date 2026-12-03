@@ -1,10 +1,13 @@
 name: 가즈아!! 매일 갱신
 
-# 평일 16:20 KST(07:20 UTC) 장 마감 뒤: 검색 → 전환 분석 → VWMA 수렴 → 저장소 반영 → 웹앱 배포 → 알림
-# GitHub 예약 실행은 몇 분~수십 분 늦게 시작될 수 있음
+# 평일 장 마감 뒤: 검색 → 전환 분석 → VWMA 수렴 → 저장소 반영 → 웹앱 배포 → 알림
+# GitHub 예약 실행은 몇 시간까지 늦게 시작될 수 있어 세 번 걸어 둠(15:35 / 16:05 / 16:45 KST).
+# 먼저 시작한 실행이 그날 데이터를 올리면, 뒤의 실행은 바로 끝남(알림도 한 번만).
 on:
   schedule:
-    - cron: '20 7 * * 1-5'
+    - cron: '35 6 * * 1-5'
+    - cron: '5 7 * * 1-5'
+    - cron: '45 7 * * 1-5'
   push:
     branches: [run-daily]      # 이 브랜치에 push 하면 수동 실행(테스트용)
   workflow_dispatch:
@@ -29,25 +32,34 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: 0. 오늘 데이터가 이미 올라갔는지 확인
+        id: done
+        run: |
+          today=$(TZ=Asia/Seoul date +%F)
+          if git log origin/main --format=%s -n 30 | grep -qx "data $today"; then echo "already=1" >> "$GITHUB_OUTPUT"; echo "오늘($today) 데이터는 이미 반영됨 — 건너뜀"; fi
+
       - name: 1. 오늘 검색 (휴장이면 여기서 끝)
         id: screen
+        if: steps.done.outputs.already != '1'
         run: |
           set +e
           python3 screener.py | tee screen.log
           code=${PIPESTATUS[0]}
           if [ "$code" = "3" ]; then echo "holiday=1" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [ "$code" = "0" ]; then echo "ok=1" >> "$GITHUB_OUTPUT"; fi
           exit $code
 
       - name: 2. 전환 분석 (추적 기록 포함)
-        if: steps.screen.outputs.holiday != '1'
+        if: steps.screen.outputs.ok == '1'
         run: python3 analysis.py | tail -20
 
       - name: 3. VWMA·이평선 수렴
-        if: steps.screen.outputs.holiday != '1'
+        if: steps.screen.outputs.ok == '1'
         run: python3 converge.py | tail -5
 
       - name: 4. 저장소 반영 + 웹앱 배포
-        if: steps.screen.outputs.holiday != '1'
+        id: push
+        if: steps.screen.outputs.ok == '1'
         run: |
           git config user.name "gazua-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -56,9 +68,10 @@ jobs:
           git commit -q -m "data $(TZ=Asia/Seoul date +%F)"
           for i in 1 2 3; do git push origin HEAD:main && break; git pull --rebase -q origin main; done
           git push -f origin "$(git subtree split --prefix docs HEAD)":refs/heads/gh-pages
+          echo "pushed=1" >> "$GITHUB_OUTPUT"
 
       - name: 5. 알림 (사이트 반영을 기다린 뒤)
-        if: steps.screen.outputs.holiday != '1'
+        if: steps.push.outputs.pushed == '1'
         env:
           VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
           PUSH_SUBSCRIPTIONS: ${{ secrets.PUSH_SUBSCRIPTIONS }}

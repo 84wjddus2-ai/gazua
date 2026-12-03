@@ -1,7 +1,7 @@
 # 가즈아!! 매일 갱신
 
-**자동 실행: GitHub Actions** — `.github/workflows/daily.yml`, 평일 16:20 KST(07:20 UTC).
-GitHub 예약 실행은 몇 분~수십 분 늦게 시작될 수 있습니다. 실행 기록: https://github.com/84wjddus2-ai/gazua/actions
+**자동 실행: GitHub Actions** — `.github/workflows/daily.yml`, 평일 15:35 / 16:05 / 16:45 KST 세 번 예약.
+GitHub 예약 실행은 몇 시간까지 늦을 수 있어 세 번 걸어 두었고, 먼저 오늘 데이터를 올린 실행 뒤의 실행은 바로 끝납니다(알림도 한 번). 실행 기록: https://github.com/84wjddus2-ai/gazua/actions
 
 순서 (워크플로가 하는 일, 손으로 돌릴 때도 같음):
 
@@ -15,6 +15,6 @@ node .github/scripts/send-push.js   # 웹 푸시 (비밀값 VAPID_PRIVATE_KEY, P
 ```
 
 - 테스트로 지금 한 번 돌리기: `git push -f origin main:run-daily` (run-daily 브랜치 push 가 워크플로를 실행)
-- Claude 예약 작업 '가즈아!! 매일 갱신 확인·알림'(평일 17:23)은 반영 여부만 확인하고 Claude 앱 알림을 보냅니다. 저장소는 건드리지 않습니다.
+- Claude 예약 작업 '가즈아!! 매일 갱신 확인·알림'(평일 18:47)은 반영 여부만 확인하고 Claude 앱 알림을 보냅니다. 저장소는 건드리지 않습니다.
 
 기술적 분류일 뿐 매수 추천이 아닙니다.

@@ -108,9 +108,12 @@ def patch_gcross(P, kdays, sectors, known):
             # 별표 조건: 캔들 몸통 아래쪽(시가·종가 중 낮은 값)이 5일선·20일선 위
             body_low = min(p["o"][i], p["c"][i])
             above = body_low > max(a5, a20)
-            # 왕관: 별표 + 20일선 > 60일선 이고 두 선 모두 우상향(전날보다 높음)
-            m60, b60 = ma[60][i], ma[60][i - 1]
-            crown = bool(above and None not in (m60, b60) and a20 > m60 and a20 > b20 and m60 > b60)
+            # 왕관(진짜 골든크로스): 별표 + 20일선이 5거래일 전보다 높음 + 거래량 5일 평균 > 거래량 20일 평균
+            v = p["v"]
+            m20_5 = ma[20][i - 5] if i >= 5 else None
+            vol5 = sum(v[i - 4:i + 1]) / 5 if i >= 4 else None
+            vol20 = sum(v[i - 19:i + 1]) / 20 if i >= 19 else None
+            crown = bool(above and None not in (m20_5, vol5, vol20) and a20 > m20_5 and vol5 > vol20)
             hits.setdefault(d, []).append((code, x, p, i, amt, above, crown))
     jd = s.DATA / "j"
     months = sorted({d[:6] for d in kdays})
@@ -220,7 +223,7 @@ def gc_analysis(hits, kdays, end, sectors, known):
     eps = [e for e in eps if e["above"]]
     groups = {"★ 1,000억+": [e for e in eps if e["tier"] == 1], "★★ 2,000억+": [e for e in eps if e["tier"] == 2],
               "(비교) 캔들이 5·20일선 위 아님": others,
-              "👑 왕관 (20>60일선, 둘 다 우상향)": [e for e in eps if e["crown"]],
+              "👑 진짜 골든크로스 (20일선↑ · 거래량 5>20)": [e for e in eps if e["crown"]],
               "★ 왕관 아님": [e for e in eps if not e["crown"]]}
     for e in eps:
         groups.setdefault(f"당시 {e['status']}", []).append(e)

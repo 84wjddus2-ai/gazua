@@ -156,7 +156,7 @@
       <div class="dt">${e.start.slice(2).replace(/-/g, '.')} 골든크로스 · ${Math.round(e.amount).toLocaleString('ko-KR')}억 · 당시 ${esc(e.status)}</div>
       <div class="ex"><span class="dot ${e.result === 'broke' ? 'b' : 'g'}"></span>${e.result === 'broke' ? `${md(e.end)} 깨짐 · ${e.hold}일 유지` : `<b>${e.hold}일째 유지 중</b>`} · 최고 ${sign(e.max_gain)}${e.r20 != null ? ` · 20일 뒤 ${sign(e.r20)}` : ''}${e.full_date ? ` · ${md(e.full_date)} 정배열` : ''}</div></div>`;
     const tr = (k, v) => `<tr><td>${esc(k)}</td><td>${v.total}</td><td>${dash(v.hold_median, '일')}</td><td class="${cls(v.r20_avg)}">${sign(v.r20_avg)}</td><td>${dash(v.r20_up, '%')}</td><td>${dash(v.full_rate, '%')}</td></tr>`;
-    const order = ['👑 왕관 (20>60일선, 둘 다 우상향)', '★ 왕관 아님', '★ 1,000억+', '★★ 2,000억+', '(비교) 캔들이 5·20일선 위 아님', '당시 정배열', '당시 정배열 직전', '당시 정배열 직전(기타)', '당시 해당 없음', '장기 정배열(60>100>200)', '장기선 혼조', '장기 역배열(200>100>60)'];
+    const order = ['👑 진짜 골든크로스 (20일선↑ · 거래량 5>20)', '★ 왕관 아님', '★ 1,000억+', '★★ 2,000억+', '(비교) 캔들이 5·20일선 위 아님', '당시 정배열', '당시 정배열 직전', '당시 정배열 직전(기타)', '당시 해당 없음', '장기 정배열(60>100>200)', '장기선 혼조', '장기 역배열(200>100>60)'];
     const years = [...new Set(d.episodes.map((e) => e.start.slice(0, 4)))].sort().reverse();
     $('an-gc').innerHTML = `<h3>★ 5·20 골든크로스 이후</h3><p class="sub">5·20 골든크로스 + 캔들이 5·20일선 위 + 거래대금 1,000억+ 종목이 그 뒤 5일선을 20일선 위에 며칠 유지했는지, 그동안 성과</p>
       ${tiles([['사례', s.total, '건'], ['유지 기간 (중앙값)', dash(s.hold_median), '거래일'], ['20일 뒤 평균', sign(s.r20_avg)], ['20일 뒤 오른 비율', dash(s.r20_up), '%'],
