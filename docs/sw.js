@@ -1,5 +1,5 @@
 // 가즈아!! 서비스워커: 온라인이면 항상 최신 파일(network-first), 오프라인이면 마지막으로 받은 파일
-const C = 'gazua-v20';
+const C = 'gazua-v21';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'analysis.js', 'push.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png'];
 self.addEventListener('install', (e) => {
   self.skipWaiting();
@@ -29,8 +29,14 @@ self.addEventListener('push', (e) => {
     self.navigator && self.navigator.setAppBadge ? self.navigator.setAppBadge(d.badge || 1).catch(() => {}) : Promise.resolve(),
   ]));
 });
+// 알림을 눌러 앱을 열 때 숫자·남은 알림을 지움
+const clearAll = () => Promise.all([
+  self.navigator && self.navigator.clearAppBadge ? self.navigator.clearAppBadge().catch(() => {}) : Promise.resolve(),
+  self.registration.getNotifications().then((ns) => ns.forEach((n) => n.close())).catch(() => {}),
+]);
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
+  e.waitUntil(clearAll());
   const url = new URL((e.notification.data && e.notification.data.url) || './', self.registration.scope).href;
   e.waitUntil(clients.matchAll({type: 'window', includeUncontrolled: true}).then((cs) => {
     for (const c of cs) { if ('focus' in c) { c.navigate(url); return c.focus(); } }

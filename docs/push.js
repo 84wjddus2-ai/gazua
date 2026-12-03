@@ -65,8 +65,18 @@
   });
 
   // 앱을 열면 아이콘 알림 표시를 지운다
-  const clearBadge = () => { try { navigator.clearAppBadge && navigator.clearAppBadge(); } catch (e) {} };
+  // 앱을 열면: 아이콘 숫자 지우기 + 알림 센터에 남은 가즈아!! 알림 닫기(숫자가 알림 개수에 묶인 폰 대비)
+  const clearBadge = async () => {
+    try { if (navigator.clearAppBadge) await navigator.clearAppBadge(); else if (navigator.setAppBadge) await navigator.setAppBadge(0); } catch (e) {}
+    try {
+      if (!('serviceWorker' in navigator)) return;
+      const reg = await navigator.serviceWorker.ready;
+      (await reg.getNotifications()).forEach((n) => n.close());
+    } catch (e) {}
+  };
   clearBadge();
   document.addEventListener('visibilitychange', () => { if (!document.hidden) clearBadge(); });
+  addEventListener('pageshow', clearBadge);
+  addEventListener('focus', clearBadge);
   if ('serviceWorker' in navigator) navigator.serviceWorker.ready.then(refresh).catch(() => {}); else refresh();
 })();
