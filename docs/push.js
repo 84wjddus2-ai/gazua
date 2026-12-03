@@ -71,9 +71,20 @@
     try {
       if (!('serviceWorker' in navigator)) return;
       const reg = await navigator.serviceWorker.ready;
-      (await reg.getNotifications()).forEach((n) => n.close());
-    } catch (e) {}
+      const ns = await reg.getNotifications();
+      ns.forEach((n) => n.close());
+      diag(`알림 정리: 남은 알림 ${ns.length}개 닫음`);
+    } catch (e) { diag(`알림 정리 실패: ${e.message || e}`); }
   };
+  // 문제 확인용: 앱 맨 아래 버전 줄 옆에 표시
+  function diag(msg) {
+    const el = document.querySelector('.ver');
+    if (!el) return;
+    const mode = standalone ? '앱으로 실행' : '브라우저로 실행';
+    const badge = navigator.clearAppBadge ? '배지 지우기 지원' : '배지 지우기 미지원(알림 개수로 표시)';
+    el.dataset.base = el.dataset.base || el.textContent;
+    el.textContent = `${el.dataset.base} · ${mode} · ${badge} · ${msg}`;
+  }
   clearBadge();
   document.addEventListener('visibilitychange', () => { if (!document.hidden) clearBadge(); });
   addEventListener('pageshow', clearBadge);
