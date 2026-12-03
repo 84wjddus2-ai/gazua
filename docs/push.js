@@ -10,11 +10,15 @@
 
   function showCode(sub) {
     box.hidden = false;
-    box.innerHTML = `<b>알림이 켜졌습니다.</b>
-      <p>마지막으로 한 번만: 아래 <b>구독 코드</b>를 복사해서 GitHub 가즈아 저장소의 비밀값 <code>PUSH_SUBSCRIPTIONS</code>에 넣어 주세요. 그러면 매일 갱신이 끝날 때 이 기기로 알림이 오고 앱 아이콘에 표시가 뜹니다.</p>
-      <ol><li><b>구독 코드 복사</b>를 누릅니다.</li><li><a href="${SECRET}" target="_blank" rel="noopener">GitHub 비밀값 설정</a>을 열고 <code>PUSH_SUBSCRIPTIONS</code>를 고르거나 <b>New repository secret</b>으로 만듭니다.</li><li>복사한 코드를 붙여넣고 저장합니다. 기기가 여러 대면 <code>[코드1, 코드2]</code>처럼 대괄호로 묶습니다.</li></ol>
+    box.innerHTML = `<b>이 기기에서 알림 허용이 끝났습니다.</b>
+      <p>마지막으로 한 번만: 아래 <b>구독 코드</b>를 <b>앱 관리자에게 보내 주세요.</b> 관리자가 등록하면 다음 날부터 매일 갱신이 끝날 때 이 기기로 알림이 오고 앱 아이콘에 표시가 뜹니다.</p>
       <textarea id="subcode" readonly></textarea>
-      <button class="bell dark" id="copysub" type="button">구독 코드 복사</button> <span id="copied" class="note"></span>`;
+      <button class="bell dark" id="sharesub" type="button">관리자에게 보내기</button>
+      <button class="bell dark" id="copysub" type="button">구독 코드 복사</button> <span id="copied" class="note"></span>
+      <details class="admin"><summary>관리자용: 코드 등록하는 법</summary>
+        <ol><li><a href="${SECRET}" target="_blank" rel="noopener">GitHub 비밀값 설정</a>을 열고 <code>PUSH_SUBSCRIPTIONS</code>를 엽니다(없으면 <b>New repository secret</b>).</li>
+        <li>받은 코드들을 <code>[코드1, 코드2, …]</code>처럼 대괄호와 쉼표로 묶어 붙여넣고 저장합니다. 기존 코드를 지우지 않게 주의하세요.</li></ol>
+      </details>`;
     $('subcode').value = JSON.stringify(sub);
   }
 
@@ -44,10 +48,20 @@
     if (box.hidden || !$('subcode')) showCode(sub); else box.hidden = true;
   });
 
-  box.addEventListener('click', async (e) => {
-    if (e.target.id !== 'copysub') return;
-    try { await navigator.clipboard.writeText($('subcode').value); $('copied').textContent = '복사했습니다'; }
+  const copyCode = async (msg) => {
+    try { await navigator.clipboard.writeText($('subcode').value); $('copied').textContent = msg; }
     catch (err) { $('subcode').select(); $('copied').textContent = '선택된 코드를 길게 눌러 복사하세요'; }
+  };
+  box.addEventListener('click', async (e) => {
+    if (e.target.id === 'sharesub') {
+      if (navigator.share) {
+        try { await navigator.share({title: '가즈아!! 알림 구독 코드', text: $('subcode').value}); return; }
+        catch (err) { if (err.name === 'AbortError') return; }
+      }
+      await copyCode('복사했습니다. 카톡·문자에 붙여넣어 관리자에게 보내 주세요');   // 공유 기능이 없는 기기
+    } else if (e.target.id === 'copysub') {
+      await copyCode('복사했습니다');
+    }
   });
 
   // 앱을 열면 아이콘 알림 표시를 지운다
