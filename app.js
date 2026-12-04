@@ -114,7 +114,7 @@
     const html = `<section class="sec act"><h3 class="sec-h off"><span class="dot r"></span>★ 진행 중인 신호 (최근 ${G.watch}거래일) <span class="cnt">${act.filter((a) => !a.end).length}</span></h3>
       ${act.length ? (() => { const row = (a) => `<div class="sig st-${a.state}">
         <div class="sg-n">${STATE[a.state].icon}${MARK[a.mark] || ''}${esc(a.name)} <span class="star">${a.tier === 2 ? '★★' : '★'}</span>${a.lag ? '<small>⏩</small>' : ''}<small>${md(a.date)} 신호</small></div>
-        <div class="sg-s"><b class="lab">${STATE[a.state].label}</b> ${a.end ? `${md(a.endDate)} · ` : `${a.n}일째 · `}고점 대비 <b>${pctf(a.dd)}</b> · 신호가 대비 <b class="${a.ret > 0 ? 'up' : a.ret < 0 ? 'down' : ''}">${pctf(a.ret)}</b></div></div>`;
+        <div class="sg-s"><b class="lab">${STATE[a.state].label}</b> ${a.end ? `${md(a.endDate)} · ` : `${a.n}일째 · `}고점 대비 <b>${pctf(a.dd)}</b> · 신호가 대비 <b class="${a.ret > 0 ? 'up' : a.ret < 0 ? 'down' : ''}">${pctf(a.ret)}</b>${a.state === 'corr' && a.gap != null ? ` · ${a.gap < 3 ? '<b class="near20">🚨 20일선 임박</b> ' : ''}20일선까지 <b>${a.gap.toFixed(1)}%</b>` : ''}</div></div>`;
         const live = act.filter((a) => !a.end), done = act.filter((a) => a.end);
         return live.map(row).join('') + (done.length ? `<details class="eps fin"><summary>🔴 비상 탈출로 끝난 신호 ${done.length}</summary>${done.map(row).join('')}</details>` : ''); })()
         : '<p class="none">최근 신호 없음</p>'}</section>`;
@@ -133,6 +133,8 @@
       const upto = emerg !== null ? emerg + 1 : n;
       const cur = upto ? g.path[upto - 1] : g.close, top = Math.max(g.close, ...g.path.slice(0, upto));
       const o = {...g, date: G.days[g.d], n: upto, ret: (cur / g.close - 1) * 100, dd: (cur / top - 1) * 100};
+      const m = g.m20 && upto ? g.m20[upto - 1] : null;
+      o.gap = m ? (cur / m - 1) * 100 : null;          // 20일선까지 남은 거리(%)
       if (emerg !== null) Object.assign(o, {state: 'emerg', end: true, endDate: G.days[g.d + emerg + 1]});
       else if (lv[n - 1] === '1') o.state = 'crisis';
       else if (o.dd <= -G.trail) o.state = 'corr';
