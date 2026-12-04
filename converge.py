@@ -83,174 +83,231 @@ def long_state(ma, i, c):
     return "장기선 혼조"
 
 
-GC1, GC2 = 1000, 2000          # 골든크로스 별표 기준 거래대금(억): ★ / ★★  (+ 캔들 몸통이 5·20일선 위)
+GC1, GC2 = 1000, 2000   # 별표 거래대금(억): ★ 1,000억+ / ★★ 2,000억+
+HOT = 130               # 60일선 이격도(%) 이 이상이면 과열 🔥 (👑·🚀 대신)
+WARN, TRAIL = 5, 7      # 신호 뒤 고점 대비 -5% ⚠️ / -7% ❌ 정정
+WATCH = 20              # 신호 뒤 추적 거래일
 GC = "골든크로스"
 
 
-def is_rocket(p, i):
-    """🚀: 왕관 종목 중 200일선이 20일선 아래"""
-    m200, m20 = p["ma"][200][i], p["ma"][20][i]
-    return m200 is not None and m20 is not None and m200 < m20
+def find_signals(P, kdays):
+    """골든크로스 구간(5일선 > 20일선)마다 첫 신호 하나.
+    구간 안에서 처음으로 [거래대금 1,000억+ & 캔들 몸통(시가·종가 중 낮은 값)이 5·20일선 위]인 날.
+    골든크로스 당일이면 lag=0, 며칠 뒤에 처음 조건을 맞추면 ⏩ 따라잡기(lag=n)."""
+    kset, last = set(kdays), kdays[-1]
+    out = []
+    for code, (x, p) in P.items():
+        ma, c, o, days, amt = p["ma"], p["c"], p["o"], p["days"], p["amt"]
+        run, fired = None, False
+        for i in range(1, len(days)):
+            if days[i] > last:
+                break
+            a5, a20, b5, b20 = ma[5][i], ma[20][i], ma[5][i - 1], ma[20][i - 1]
+            if None in (a5, a20, b5, b20):
+                continue
+            if b5 <= b20 and a5 > a20:
+                run, fired = i, False
+            elif a5 <= a20:
+                run = None
+                continue
+            if run is None or fired or days[i] not in kset:
+                continue
+            A = amt[i] / 1e8
+            if A < GC1 or min(o[i], c[i]) <= max(a5, a20):
+                continue
+            fired = True
+            out.append(dict(code=code, x=x, p=p, i=i, amt=A, lag=i - run))
+    return out
+
+
+def grade(p, i):
+    """🚀 로켓: 진짜 골든크로스 + 정배열 + 과열 아님 / 👑 왕관: 진짜 골든크로스(정배열 아님) / 🔥 과열: 60일선 이격도 130%+
+    진짜 골든크로스 = 20일선이 5거래일 전보다 높음 + 거래량 5일 평균 > 20일 평균 + 20일선 > 60일선"""
+    ma, c, v = p["ma"], p["c"], p["v"]
+    a20, m60 = ma[20][i], ma[60][i]
+    m20_5 = ma[20][i - 5] if i >= 5 else None
+    vol5 = sum(v[i - 4:i + 1]) / 5 if i >= 4 else None
+    vol20 = sum(v[i - 19:i + 1]) / 20 if i >= 19 else None
+    crown = None not in (m20_5, vol5, vol20, m60) and a20 > m20_5 and vol5 > vol20 and a20 > m60
+    disp = c[i] / m60 * 100 if m60 else None
+    full = s.classify(c[i], {n: ma[n][i] for n in s.MA_LIST})[0] == "정배열"
+    mark = "hot" if disp is not None and disp >= HOT else "rocket" if crown and full else "crown" if crown else None
+    return mark, (round(disp, 1) if disp else None), full, bool(crown)
+
+
+def follow(p, i, last):
+    """신호 뒤: 고점 대비 -7% 정정, 5일선이 20일선 위에 머문 기간(상승추세), 고점까지 수익률"""
+    ma, c = p["ma"], p["c"]
+    peak, corr = c[i], None
+    for k in range(i + 1, min(i + WATCH, last) + 1):
+        peak = max(peak, c[k])
+        if c[k] <= peak * (1 - TRAIL / 100):
+            corr = k
+            break
+    k = i
+    while k + 1 <= last and ma[5][k + 1] is not None and ma[5][k + 1] > ma[20][k + 1]:
+        k += 1
+    seg = c[i:k + 1]
+    pk = max(seg)
+    return dict(corr=corr, trend_end=k, broke=k < last, peak=pct(c[i], pk), peak_days=seg.index(pk))
 
 
 def patch_gcross(P, kdays, sectors, known):
-    """5일선이 20일선을 아래에서 위로 뚫은 날(골든크로스) + 거래대금 1,000억 이상 종목을
-    앱용 월별 파일(j/YYYY-MM.json)과 날짜 요약(days.json)에 표시한다.
-    이미 그날 기록된 종목은 gc=1(★)/2(★★)만 붙이고, 없으면 '골든크로스' 행을 새로 넣는다.
-    analysis.py 의 publish() 가 월별 파일을 새로 쓴 뒤에 돌아야 한다(매일 순서: screener → analysis → converge)."""
-    hits = {}
-    for code, (x, p) in P.items():
-        ma, idx = p["ma"], p["_idx"]
-        for d in kdays:
-            i = idx.get(d)
-            if not i:
-                continue
-            a5, a20, b5, b20 = ma[5][i], ma[20][i], ma[5][i - 1], ma[20][i - 1]
-            if None in (a5, a20, b5, b20) or not (b5 <= b20 and a5 > a20):
-                continue
-            amt = p["amt"][i] / 1e8
-            if amt < GC1:
-                continue
-            # 별표 조건: 캔들 몸통 아래쪽(시가·종가 중 낮은 값)이 5일선·20일선 위
-            body_low = min(p["o"][i], p["c"][i])
-            above = body_low > max(a5, a20)
-            # 왕관(진짜 골든크로스): 별표 + 20일선이 5거래일 전보다 높음 + 거래량 5일 평균 > 거래량 20일 평균 + 20일선 > 60일선
-            v = p["v"]
-            m20_5 = ma[20][i - 5] if i >= 5 else None
-            vol5 = sum(v[i - 4:i + 1]) / 5 if i >= 4 else None
-            vol20 = sum(v[i - 19:i + 1]) / 20 if i >= 19 else None
-            m60 = ma[60][i]
-            crown = bool(above and None not in (m20_5, vol5, vol20, m60) and a20 > m20_5 and vol5 > vol20 and a20 > m60)
-            hits.setdefault(d, []).append((code, x, p, i, amt, above, crown))
+    """신호를 앱용 월별 파일(j/YYYY-MM.json)·날짜 요약(days.json)에 표시하고, 신호 뒤 경로(gcsig.json)를 쓴다.
+    analysis.py 의 publish() 다음에 돌아야 한다(매일 순서: screener → analysis → converge)."""
+    sigs = find_signals(P, kdays)
+    kpos = {d: n for n, d in enumerate(kdays)}
     jd = s.DATA / "j"
-    months = sorted({d[:6] for d in kdays})
+    by_month = {}
+    for g in sigs:
+        by_month.setdefault(g["p"]["days"][g["i"]][:6], []).append(g)
     gc_count, rk_count = {}, {}
-    for ym in months:
+    for ym in sorted({d[:6] for d in kdays}):
         f = jd / f"{ym[:4]}-{ym[4:]}.json"
         rows = json.loads(f.read_text(encoding="utf-8"))["rows"] if f.exists() else []
         rows = [r for r in rows if r["status"] != GC]
         for r in rows:
-            r.pop("gc", None)
-            r.pop("crown", None)
-            r.pop("rocket", None)
+            for k in ("gc", "crown", "rocket", "mark", "gclag", "disp"):
+                r.pop(k, None)
         by = {}
         for r in rows:
             by.setdefault((r["date"], r["code"]), []).append(r)
-        for d in [d for d in kdays if d[:6] == ym]:
-            D = iso(d)
-            for code, x, p, i, amt, above, crown in hits.get(d, []):
-                if not above:
-                    continue
-                have = by.get((D, code))
-                real = max((r["amount_eok"] for r in have or [] if not r.get("amount_estimated")), default=None)
-                tier = 2 if (real or amt) >= GC2 else 1 if (real or amt) >= GC1 else 0
-                if not tier:
-                    continue
-                gc_count[D] = gc_count.get(D, 0) + 1
-                if crown and is_rocket(p, i):
-                    rk_count[D] = rk_count.get(D, 0) + 1
-                if have:
-                    for r in have:
-                        r["gc"] = tier
-                        if crown:
-                            r["crown"] = True
-                            if is_rocket(p, i):
-                                r["rocket"] = True
-                    continue
-                bar_v = p["v"][i]
-                row = dict(date=D, name=x["stockName"], code=code, market=x["market"],
-                           sector=known.get(code) or sectors.get(code, "-"), status=GC, rank=None,
-                           amount_eok=round(amt), amount_date=D, amount_estimated=True,
-                           volume=int(bar_v), volume_date=D, close=int(p["c"][i]), price_date=D,
-                           trend_start=False, gc=tier)
-                if crown:
-                    row["crown"] = True
-                    if is_rocket(p, i):
-                        row["rocket"] = True
-                for n in s.MA_LIST:
-                    v = p["ma"][n][i]
-                    row[f"ma{n}"] = round(v) if v is not None else None
-                rows.append(row)
+        for g in by_month.get(ym, []):
+            x, p, i = g["x"], g["p"], g["i"]
+            D = iso(p["days"][i])
+            have = by.get((D, g["code"]))
+            real = max((r["amount_eok"] for r in have or [] if not r.get("amount_estimated")), default=None)
+            A = real or g["amt"]
+            if A < GC1:
+                continue
+            g["tier"] = 2 if A >= GC2 else 1
+            g["mark"], g["disp"], g["full"], g["crown"] = grade(p, i)
+            info = dict(gc=g["tier"], mark=g["mark"], gclag=g["lag"], disp=g["disp"],
+                        crown=g["mark"] == "crown", rocket=g["mark"] == "rocket")
+            gc_count[D] = gc_count.get(D, 0) + 1
+            if g["mark"] == "rocket":
+                rk_count[D] = rk_count.get(D, 0) + 1
+            if have:
+                for r in have:
+                    r.update(info)
+                continue
+            row = dict(date=D, name=x["stockName"], code=g["code"], market=x["market"],
+                       sector=known.get(g["code"]) or sectors.get(g["code"], "-"), status=GC, rank=None,
+                       amount_eok=round(g["amt"]), amount_date=D, amount_estimated=True,
+                       volume=int(p["v"][i]), volume_date=D, close=int(p["c"][i]), price_date=D, trend_start=False, **info)
+            for n in s.MA_LIST:
+                v = p["ma"][n][i]
+                row[f"ma{n}"] = round(v) if v is not None else None
+            rows.append(row)
         f.write_text(json.dumps({"rows": rows}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    sigs = [g for g in sigs if "tier" in g]
+
     dp = s.DATA / "days.json"
     days = json.loads(dp.read_text(encoding="utf-8"))["rows"]
     have_days = {x["d"] for x in days}
     for x in days:
-        x["gc"] = gc_count.get(x["d"], 0)
-        x["rk"] = rk_count.get(x["d"], 0)
+        x["gc"], x["rk"] = gc_count.get(x["d"], 0), rk_count.get(x["d"], 0)
     for D in sorted(set(gc_count) - have_days):
         days.append(dict(d=D, scanned=None, al=0, nr=0, n2=0, sh=0, t=0, names=[], gc=gc_count[D], rk=rk_count.get(D, 0)))
     days.sort(key=lambda x: x["d"])
     dp.write_text(json.dumps({"rows": days}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+
+    # 앱 '진행 중인 신호'용: 신호 뒤 20거래일 종가 경로 (거래 정지일은 직전 종가)
+    recent = []
+    for g in sigs:
+        p, i = g["p"], g["i"]
+        d0 = kpos[p["days"][i]]
+        path, prev = [], p["c"][i]
+        for j in range(d0 + 1, min(d0 + WATCH, len(kdays) - 1) + 1):
+            k = p["_idx"].get(kdays[j])
+            prev = p["c"][k] if k is not None else prev
+            path.append(int(prev))
+        x = g["x"]
+        recent.append(dict(code=g["code"], name=x["stockName"], market=x["market"],
+                           sector=known.get(g["code"]) or sectors.get(g["code"], "-"),
+                           d=d0, tier=g["tier"], mark=g["mark"], lag=g["lag"], close=int(p["c"][i]), path=path))
+    (s.DATA / "gcsig.json").write_text(json.dumps(dict(days=[iso(d) for d in kdays], trail=TRAIL, warn=WARN, watch=WATCH,
+                                                       sigs=recent), ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     last = kdays[-1]
-    print(f"골든크로스(1,000억+) 표시 {sum(gc_count.values())}건 · {iso(last)}:",
-          ", ".join(f"{'👑' if cr else ''}{x['stockName']}{'★★' if a >= GC2 else '★'}" for _, x, _, _, a, ab, cr in hits.get(last, []) if ab) or "없음")
-    return hits
+    em = {"rocket": "🚀", "crown": "👑", "hot": "🔥", None: ""}
+    print(f"별표 신호 {len(sigs)}건 · {iso(last)}:",
+          ", ".join(f"{em[g['mark']]}{g['x']['stockName']}{'★★' if g['tier'] == 2 else '★'}{'⏩' if g['lag'] else ''}"
+                    for g in sigs if g["p"]["days"][g["i"]] == last) or "없음")
+    return sigs
 
 
-def gc_analysis(hits, kdays, end, sectors, known):
-    """골든크로스(1,000억+) 이후: 5일선이 20일선 위에 며칠 머물렀는지(유지), 깨졌는지, 그 뒤 수익률"""
+def gc_analysis(sigs, kdays, end, sectors, known):
+    """별표 신호 이후 성과: 고점까지 수익률, 상승추세(5>20) 유지, 고점 대비 -7% 정정, 20일 뒤"""
     eps = []
-    for d in kdays:
-        for code, x, p, i, amt, above, crown in hits.get(d, []):
-            ma, c, days = p["ma"], p["c"], p["days"]
-            last = max(k for k, dd in enumerate(days) if dd <= end)
-            k = i
-            while k + 1 <= last and ma[5][k + 1] is not None and ma[5][k + 1] > ma[20][k + 1]:
-                k += 1
-            broke = k < last
-            stop = k + 1 if broke else last                  # 깨진 날(5일선이 다시 20일선 아래) 또는 마지막 날
-            fwd = lambda n: pct(c[i], c[i + n]) if i + n <= last else None
-            win = c[i:k + 1]
-            status = s.classify(c[i], {n: ma[n][i] for n in s.MA_LIST})[0] or "해당 없음"
-            full = next((j for j in range(i, min(i + 60, last) + 1)
-                         if s.classify(c[j], {n: ma[n][j] for n in s.MA_LIST})[0] == "정배열"), None)
-            eps.append(dict(
-                code=code, name=x["stockName"], market=x["market"], sector=known.get(code) or sectors.get(code, "-"),
-                start=iso(d), close=int(c[i]), amount=round(amt), tier=2 if amt >= GC2 else 1,
-                status=status, long=long_state(ma, i, c[i]),
-                result="broke" if broke else "ongoing", hold=k - i + 1, end=iso(days[stop]),
-                ret=pct(c[i], c[stop]), max_gain=pct(c[i], max(win)),
-                r5=fwd(5), r10=fwd(10), r20=fwd(20),
-                full_date=iso(days[full]) if full is not None else None, above=above, crown=crown, rocket=bool(crown and is_rocket(p, i))))
+    for g in sigs:
+        x, p, i = g["x"], g["p"], g["i"]
+        c, days = p["c"], p["days"]
+        last = max(k for k, dd in enumerate(days) if dd <= end)
+        f = follow(p, i, last)
+        fwd = lambda n: pct(c[i], c[i + n]) if i + n <= last else None
+        stop = f["trend_end"] + 1 if f["broke"] else last
+        corr = f["corr"]
+        r20 = fwd(20)
+        eps.append(dict(
+            code=g["code"], name=x["stockName"], market=x["market"], sector=known.get(g["code"]) or sectors.get(g["code"], "-"),
+            start=iso(days[i]), close=int(c[i]), amount=round(g["amt"]), tier=g["tier"], mark=g["mark"], lag=g["lag"],
+            disp=g["disp"], full=g["full"], crown=g["mark"] == "crown", rocket=g["mark"] == "rocket",
+            status=s.classify(c[i], {n: p["ma"][n][i] for n in s.MA_LIST})[0] or "해당 없음",
+            result="broke" if f["broke"] else "ongoing", hold=f["trend_end"] - i + 1, end=iso(days[stop]),
+            ret=pct(c[i], c[stop]), max_gain=f["peak"], peak_days=f["peak_days"],
+            corr_date=iso(days[corr]) if corr else None, corr_days=(corr - i) if corr else None,
+            corr_ret=pct(c[i], c[corr]) if corr else None,
+            strat=(pct(c[i], c[corr]) if corr else r20),
+            r5=fwd(5), r10=fwd(10), r20=r20,
+            now_ret=pct(c[i], c[last]), days_since=last - i))
 
     def summ(es):
         done = [e["hold"] for e in es if e["result"] == "broke"]
         avg = lambda xs: round(sum(xs) / len(xs), 1) if xs else None
         med = lambda xs: round(st.median(xs), 1) if xs else None
-        up = lambda key: (round(sum(1 for e in es if e[key] is not None and e[key] > 0) /
-                                max(1, sum(1 for e in es if e[key] is not None)) * 100, 1))
+        fin = [e for e in es if e["r20"] is not None or e["corr_date"]]
+        cor = [e for e in fin if e["corr_date"]]
+        keep = [e for e in fin if not e["corr_date"] and e["r20"] is not None]
+        up = lambda xs: round(sum(1 for x_ in xs if x_ > 0) / len(xs) * 100, 1) if xs else None
         return dict(
             total=len(es), broke=len(done), ongoing=sum(e["result"] == "ongoing" for e in es),
             hold_median=med(done), hold_avg=avg(done),
             ret_broke_avg=avg([e["ret"] for e in es if e["result"] == "broke"]),
-            ret_broke_up=round(sum(1 for e in es if e["result"] == "broke" and e["ret"] > 0) / max(1, len(done)) * 100, 1),
-            max_gain_avg=avg([e["max_gain"] for e in es]),
-            r5_avg=avg([e["r5"] for e in es if e["r5"] is not None]), r5_up=up("r5"),
-            r10_avg=avg([e["r10"] for e in es if e["r10"] is not None]), r10_up=up("r10"),
-            r20_avg=avg([e["r20"] for e in es if e["r20"] is not None]), r20_up=up("r20"),
-            full_rate=round(sum(1 for e in es if e["full_date"]) / len(es) * 100, 1) if es else None,
+            max_gain_avg=avg([e["max_gain"] for e in es]), max_gain_median=med([e["max_gain"] for e in es]),
+            peak_days_median=med([e["peak_days"] for e in es]),
+            r5_avg=avg([e["r5"] for e in es if e["r5"] is not None]),
+            r10_avg=avg([e["r10"] for e in es if e["r10"] is not None]),
+            r20_avg=avg([e["r20"] for e in es if e["r20"] is not None]),
+            r20_up=up([e["r20"] for e in es if e["r20"] is not None]),
+            corr_rate=round(len(cor) / len(fin) * 100, 1) if fin else None,
+            corr_days_median=med([e["corr_days"] for e in cor]), corr_ret_avg=avg([e["corr_ret"] for e in cor]),
+            corr_pos_rate=up([e["corr_ret"] for e in cor]),
+            keep_r20_avg=avg([e["r20"] for e in keep]), keep_r20_up=up([e["r20"] for e in keep]),
+            strat_avg=avg([e["strat"] for e in fin if e["strat"] is not None]),
+            big_loss_hold=sum(1 for e in es if e["r20"] is not None and e["r20"] <= -15),
+            big_loss_strat=sum(1 for e in fin if e["strat"] is not None and e["strat"] <= -15),
             buckets={k_: sum(1 for x_ in done if lo <= x_ <= hi) for k_, (lo, hi) in {
                 "1~3일": (1, 3), "4~5일": (4, 5), "6~10일": (6, 10), "11~20일": (11, 20),
                 "21~40일": (21, 40), "41일+": (41, 10 ** 6)}.items()})
 
-    others = [e for e in eps if not e["above"]]                 # 별표 조건(캔들이 5·20일선 위) 미충족 — 비교용
-    eps = [e for e in eps if e["above"]]
-    groups = {"★ 1,000억+": [e for e in eps if e["tier"] == 1], "★★ 2,000억+": [e for e in eps if e["tier"] == 2],
-              "(비교) 캔들이 5·20일선 위 아님": others,
-              "👑 진짜 골든크로스 (20일선↑ · 거래량 5>20 · 20>60)": [e for e in eps if e["crown"]],
-              "👑🚀 왕관 + 200일선이 20일선 아래": [e for e in eps if e["rocket"]],
-              "👑 왕관 (로켓 아님)": [e for e in eps if e["crown"] and not e["rocket"]],
-              "★ 왕관 아님": [e for e in eps if not e["crown"]]}
-    for e in eps:
-        groups.setdefault(f"당시 {e['status']}", []).append(e)
-        groups.setdefault(e["long"], []).append(e)
-    out = dict(asof=iso(end), start=iso(kdays[0]), summary=summ(eps), groups={k: summ(v) for k, v in groups.items()},
-               ongoing=sorted([e for e in eps if e["result"] == "ongoing"], key=lambda e: e["start"], reverse=True),
-               episodes=eps)
+    groups = {
+        "🚀 로켓 (정배열 + 진짜 골든크로스)": [e for e in eps if e["mark"] == "rocket"],
+        "👑 왕관 (진짜 골든크로스, 정배열 아님)": [e for e in eps if e["mark"] == "crown"],
+        "🔥 과열 (60일선 이격도 130%+)": [e for e in eps if e["mark"] == "hot"],
+        "★ 별표만": [e for e in eps if e["mark"] is None],
+        "골든크로스 당일 신호": [e for e in eps if not e["lag"]],
+        "⏩ 따라잡기 (골든크로스 며칠 뒤)": [e for e in eps if e["lag"]],
+        "★ 1,000억+": [e for e in eps if e["tier"] == 1],
+        "★★ 2,000억+": [e for e in eps if e["tier"] == 2],
+    }
+    active = [e for e in eps if e["days_since"] <= WATCH]
+    out = dict(asof=iso(end), start=iso(kdays[0]), trail=TRAIL, watch=WATCH,
+               summary=summ(eps), groups={k: summ(v) for k, v in groups.items()},
+               ongoing=sorted(active, key=lambda e: e["start"], reverse=True), episodes=eps)
     (s.DATA / "gcross.json").write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    print("골든크로스 이후", json.dumps(out["summary"], ensure_ascii=False))
-    print("유지 중:", ", ".join(f"{e['name']}({e['hold']}일째)" for e in out["ongoing"][:15]))
+    print("별표 신호 이후", json.dumps(out["summary"], ensure_ascii=False))
+    for k, v in out["groups"].items():
+        print(f"  {k}: n={v['total']} 고점 {v['max_gain_avg']}/{v['max_gain_median']} 20일 {v['r20_avg']} 정정 {v['corr_rate']}% 정정 시 {v['strat_avg']}")
 
 
 def main():
@@ -354,8 +411,8 @@ def main():
     for e in eps:
         if e["vwma_above"] and e["long"].startswith("장기 정배열"):
             groups.setdefault("VWMA 위 + 장기 정배열", []).append(e)
-    gc_hits = patch_gcross(P, kdays, sectors, known)
-    gc_analysis(gc_hits, kdays, end, sectors, known)
+    gc_sigs = patch_gcross(P, kdays, sectors, known)
+    gc_analysis(gc_sigs, kdays, end, sectors, known)
     recent_from = kdays[max(0, len(kdays) - RECENT)]
     out = dict(asof=iso(end), start=iso(kdays[0]), params=dict(tight=TIGHT, wide=WIDE, lookback=LOOKBACK, horizon=HORIZON, recent=RECENT),
                summary=summ(eps), groups={k: summ(v) for k, v in groups.items()},

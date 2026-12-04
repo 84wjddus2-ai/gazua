@@ -175,3 +175,20 @@ details.eps summary{cursor:pointer;font-weight:700;font-size:14px;padding:4px 0;
 .chip.k{background:var(--navy);color:#fff}
 @media (prefers-color-scheme:dark){.chip.k{background:#2b4a75}}
 .chip{white-space:nowrap}
+.badge.rkt{background:var(--navy);color:#fff}
+@media (prefers-color-scheme:dark){.badge.rkt{background:#2b4a75}}
+.badge.hot{background:#ff8a3d;color:#1a1a1a}
+.nchip .mk{font-size:13px;margin-right:1px}
+.sec.act{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.sec.act .sec-h{margin-bottom:2px}
+.sig{padding:8px 0;border-top:1px solid var(--line)}
+.sig .sg-n{font-weight:700;font-size:14px}
+.sig .sg-n .star{color:var(--up);font-size:12px;letter-spacing:-1px}
+.sig .sg-n small{font-weight:400;color:var(--mute);font-size:11px;margin-left:5px}
+.sig .sg-s{font-size:12.5px;color:var(--mute);margin-top:2px}
+.sig .sg-s b{font-variant-numeric:tabular-nums;color:var(--ink)}
+.sig .sg-s b.up{color:var(--up)}.sig .sg-s b.down{color:var(--dn)}
+.sig.gone{opacity:.5}
+.sig.gone .sg-n{text-decoration:line-through;text-decoration-thickness:1px}
+.sig.gone.win{opacity:.65}
+.sig.gone.win .sg-n{text-decoration:none}
