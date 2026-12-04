@@ -232,17 +232,18 @@ def patch_gcross(P, kdays, sectors, known):
         d0 = kpos[p["days"][i]]
         f = follow(p, i, max(k for k, dd in enumerate(p["days"]) if dd <= kdays[-1]))
         em = kpos.get(p["days"][f["emerg"]]) - d0 - 1 if f["emerg"] is not None else None   # 비상 날 = path[em]
-        path, lv, prev, plv = [], "", p["c"][i], "0"
+        path, lv, m20, prev, plv, pm = [], "", [], p["c"][i], "0", p["ma"][20][i]
         for j in range(d0 + 1, min(d0 + WATCH, len(kdays) - 1) + 1):
             k = p["_idx"].get(kdays[j])
             if k is not None:
-                prev, plv = p["c"][k], str(level(p, k))
+                prev, plv, pm = p["c"][k], str(level(p, k)), p["ma"][20][k]
             path.append(int(prev))
             lv += plv
+            m20.append(round(pm))
         x = g["x"]
         recent.append(dict(code=g["code"], name=x["stockName"], market=x["market"],
                            sector=known.get(g["code"]) or sectors.get(g["code"], "-"),
-                           d=d0, tier=g["tier"], mark=g["mark"], lag=g["lag"], close=int(p["c"][i]), path=path, lv=lv, em=em))
+                           d=d0, tier=g["tier"], mark=g["mark"], lag=g["lag"], close=int(p["c"][i]), path=path, lv=lv, m20=m20, em=em))
     (s.DATA / "gcsig.json").write_text(json.dumps(dict(days=[iso(d) for d in kdays], trail=TRAIL, stop=STOP, drop=DROP, watch=WATCH,
                                                        sigs=recent), ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     last = kdays[-1]
