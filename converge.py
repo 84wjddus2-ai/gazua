@@ -320,6 +320,71 @@ def patch_gcross(P, kdays, sectors, known):
     return sigs
 
 
+def state_key(p, k):
+    """보유 브리핑용 상태 키: 추세|20일선 위치|60일선 이격도|20일 고점 대비 하락
+    추세 F=정배열, U=5일선>20일선, D=5일선<20일선 / 20일선 A=3% 넘게 위, N=0~3% 위, B=아래
+    이격도 L<110, M 110~130, H≥130 / 20일 고점 대비 0:<3%, 1:3~7%, 2:7~12%, 3:12%+"""
+    ma, c = p["ma"], p["c"]
+    m = [ma[n][k] for n in s.MA_LIST]
+    if None in m[:3] or k < 20:
+        return None
+    full = None not in m and c[k] > m[0] > m[1] > m[2] > m[3] > m[4]
+    tr = "F" if full else "U" if m[0] > m[1] else "D"
+    g = c[k] / m[1] - 1
+    p20 = "A" if g > 0.03 else "N" if g >= 0 else "B"
+    dsp = c[k] / m[2] * 100
+    dp = "L" if dsp < 110 else "M" if dsp < 130 else "H"
+    dd = 1 - c[k] / max(c[k - 19:k + 1])
+    d = "0" if dd < 0.03 else "1" if dd < 0.07 else "2" if dd < 0.12 else "3"
+    return f"{tr}|{p20}|{dp}|{d}"
+
+
+def write_odds(P, kdays):
+    """과거 전 종목(그날 거래대금 10억+)에서 같은 상태 키였던 날 뒤 20거래일 결과 → odds.json
+    up20 = 20일 뒤 오른 비율, avg20/med20 = 20일 뒤 수익률, hit = +10%와 -7% 중 +10%에 먼저 닿은 비율(20일 안),
+    miss = -7%에 먼저 닿은 비율, brk = 10일 안에 종가가 20일선 아래로 간 비율, nh = 20일 안에 20일 고점을 넘은 비율"""
+    kset = set(kdays)
+    acc = {}
+    for code, (x, p) in P.items():
+        c, ma, days, amt = p["c"], p["ma"], p["days"], p["amt"]
+        n = len(c)
+        for k in range(20, n - 20):
+            if days[k] not in kset or amt[k] < 10e8:
+                continue
+            key = state_key(p, k)
+            if not key:
+                continue
+            ck = c[k]
+            r20 = c[k + 20] / ck - 1
+            hit = miss = 0
+            for j in range(k + 1, k + 21):
+                if c[j] >= ck * 1.10:
+                    hit = 1
+                    break
+                if c[j] <= ck * 0.93:
+                    miss = 1
+                    break
+            brk = any(ma[20][j] is not None and c[j] < ma[20][j] for j in range(k + 1, k + 11))
+            h20 = max(c[k - 19:k + 1])
+            nh = any(c[j] > h20 for j in range(k + 1, k + 21))
+            tr, p20, dp, dd = key.split("|")
+            for kk in (key, f"{tr}|{p20}|{dp}|*", f"{tr}|{p20}|*|*"):
+                a = acc.setdefault(kk, [0, 0, 0.0, [], 0, 0, 0, 0])
+                a[0] += 1; a[1] += r20 > 0; a[2] += r20; a[3].append(r20)
+                a[4] += hit; a[5] += miss; a[6] += brk; a[7] += nh
+    out = {}
+    for kk, (cnt, up, sm, lst, hit, miss, brk, nh) in acc.items():
+        if cnt < 30:
+            continue
+        lst.sort()
+        out[kk] = dict(n=cnt, up20=round(up / cnt * 100, 1), avg20=round(sm / cnt * 100, 1),
+                       med20=round(lst[cnt // 2] * 100, 1), hit=round(hit / cnt * 100, 1), miss=round(miss / cnt * 100, 1),
+                       brk=round(brk / cnt * 100, 1), nh=round(nh / cnt * 100, 1))
+    (s.DATA / "odds.json").write_text(json.dumps(dict(asof=iso(kdays[-1]), start=iso(kdays[0]), table=out),
+                                                 ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    print(f"보유 브리핑 통계표 {len(out)}칸")
+
+
 def write_now(P, kdays, sectors, known, sigs):
     """종목을 누르면 보여 줄 '현재 상태' 스냅숏(now.json): 일지·신호에 나온 종목만"""
     journal = json.loads((s.DATA / "journal.json").read_text(encoding="utf-8"))["rows"]
@@ -352,7 +417,8 @@ def write_now(P, kdays, sectors, known, sigs):
                  c=int(c[k]), chg=pct(c[k - 1], c[k]), amt=round(p["amt"][k] / 1e8), v=int(v[k]),
                  ma={n: rnd(m[n]) for n in s.MA_LIST}, st=st_, lag=lag,
                  up=up, since=iso(days[j]), sd=k - j, r5=pct(c[k - 5], c[k]) if k >= 5 else None,
-                 r20=pct(c[k - 20], c[k]) if k >= 20 else None, hi=int(hi), fh=pct(hi, c[k]))
+                 r20=pct(c[k - 20], c[k]) if k >= 20 else None, hi=int(hi), fh=pct(hi, c[k]),
+                 hi20=int(max(c[max(0, k - 19):k + 1])), key=state_key(p, k))
         if code in last_sig:
             d, mark, tier, lg = last_sig[code]
             o["sig"] = dict(d=iso(d), mark=mark, tier=tier, lag=lg)
@@ -554,6 +620,7 @@ def main():
     gc_sigs = patch_gcross(P, kdays, sectors, known)
     gc_analysis(gc_sigs, kdays, end, sectors, known)
     write_now(P, kdays, sectors, known, gc_sigs)
+    write_odds(P, kdays)
     recent_from = kdays[max(0, len(kdays) - RECENT)]
     out = dict(asof=iso(end), start=iso(kdays[0]), params=dict(tight=TIGHT, wide=WIDE, lookback=LOOKBACK, horizon=HORIZON, recent=RECENT),
                summary=summ(eps), groups={k: summ(v) for k, v in groups.items()},
