@@ -1,36 +1,37 @@
 (() => {
   const $ = (id) => document.getElementById(id);
-  const N2 = '정배열 직전(기타)', GC = '골든크로스';
+  const N2 = '정배열 직전(기타)', GC = '골든크로스', QUIET = '조용한 상승';
   const stars = (r) => (r.gc === 2 ? '★★' : r.gc === 1 ? '★' : '');
-  const MARK = {rocket: '🚀', crown: '👑', hot: '🔥'}, RANK = {rocket: 0, crown: 1, hot: 3};
+  const MARK = {rocket: '🚀', crown: '👑', hot: '🔥', quiet: '🌱'}, RANK = {rocket: 0, crown: 1, hot: 3};
   const mk = (r) => MARK[r.mark] || '';
   const rank = (r) => (r.mark in RANK ? RANK[r.mark] : 2);
-  const STATE = {ok: {icon: '', label: '유지'}, corr: {icon: '⚠️', label: '조정'}, crisis: {icon: '🟠', label: '위기 · 비중 조정'}, emerg: {icon: '🔴', label: '비상 · 탈출'}};
+  const STATE = {ok: {label: '유지'}, corr: {label: '⚠️ 조정'}, crisis: {label: '🟠 위기'}, emerg: {label: '🔴 비상'}};
   const ST = {crisis: 0, corr: 1, ok: 2, emerg: 3};
-  const pctf = (v) => `${v > 0 ? '+' : ''}${v.toFixed(1)}%`;
-  let SIG = null;   // 진행 중인 신호용 (gcsig.json, 처음 한 번만 받음)
-  const sigData = () => (SIG ||= fetch(`data/gcsig.json?ts=${Date.now()}`, {cache: 'no-store'}).then((r) => r.json()).catch(() => { SIG = null; return null; }));
+  const pctf = (v) => (v == null ? '-' : `${v > 0 ? '+' : ''}${v.toFixed(1)}%`);
+  const ud = (v) => (v > 0 ? 'up' : v < 0 ? 'down' : '');
   const fmt = (n) => (n == null ? '-' : Math.round(n).toLocaleString('ko-KR'));
   const md = (d) => `${+d.slice(5, 7)}/${+d.slice(8, 10)}`;
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
-  let idx = {}, sel = null, view = null;
+  let idx = {}, sel = null, view = null, dayRows = [];
   const months = {};
 
   async function load(path) {
     const r = await fetch(`data/${path}.json?ts=${Date.now()}`, {cache: 'no-store'});
     return (await r.json()).rows || [];
   }
-  // 월별 종목 행은 그 달을 열 때만 받는다
+  const once = (path) => { let p = null; return () => (p ||= fetch(`data/${path}.json?ts=${Date.now()}`, {cache: 'no-store'}).then((r) => r.json()).catch(() => { p = null; return null; })); };
+  const sigMonths = {};
+  const sigData = (d) => (sigMonths[d.slice(0, 7)] ||= fetch(`data/gs/${d.slice(0, 7)}.json?ts=${Date.now()}`, {cache: 'no-store'}).then((r) => r.json()).catch(() => { delete sigMonths[d.slice(0, 7)]; return null; }));   // 진행 중인 신호 (그 달 파일만)
+  const nowData = once('now');     // 종목 '현재 상태' 스냅숏
   const month = (ym) => (months[ym] ||= load(`j/${ym}`).catch(() => { delete months[ym]; return null; }));
   const dates = () => Object.keys(idx).sort();
   const KEY = {'정배열': 'al', '정배열 직전': 'nr', [N2]: 'n2', '단기 정배열': 'sh'};
   const count = (d, st) => (idx[d] ? idx[d][KEY[st]] || 0 : 0);
 
   function summary(d) {
-    const x = idx[d] || {}, al = count(d, '정배열'), nr = count(d, '정배열 직전'), n2 = count(d, N2);
-    const n = x.scanned ?? '-';
-    $('summary').innerHTML = `<b>${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일</b> 종가 기준, 거래대금 상위 <b>${n}</b>종목 중 정배열 <b>${al}</b>종목, 정배열 직전 <b>${nr}</b>종목, 직전(기타) <b>${n2}</b>종목${x.gc ? `, <b class="gcs">★ 골든크로스 ${x.gc}</b>종목` : ''}${x.t ? ` <span class="muted">(상위100 밖 추적 ${x.t} 포함)</span>` : ''}`;
-    $('s-scan').textContent = n; $('s-al').textContent = al; $('s-near').textContent = nr; $('s-near2').textContent = n2;
+    const x = idx[d] || {};
+    $('summary').innerHTML = `<b>${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일</b> 종가 기준 <span class="muted">· 거래대금 상위 ${x.scanned ?? '-'}종목</span>`;
+    $('s-gc').textContent = x.gc || 0; $('s-rk').textContent = x.rk || 0; $('s-qt').textContent = x.qt || 0; $('s-al').textContent = count(d, '정배열');
   }
 
   // ── 달력 ──
@@ -47,11 +48,10 @@
     let h = '<span></span>'.repeat(first);
     for (let d = 1; d <= last; d++) {
       const iso = `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-      const has = !!idx[iso];
-      const al = count(iso, '정배열'), nr = count(iso, '정배열 직전'), n2 = count(iso, N2);
-      const top = ((idx[iso] || {}).names || []).map(esc).join('<br>');
-      h += `<button class="day${has ? ' has' : ' empty'}${iso === sel ? ' sel' : ''}${iso === todayIso ? ' today' : ''}" data-d="${iso}" ${has ? '' : 'disabled'}>
-        <span class="n">${d}</span>${has ? `<span class="chips"><i class="chip g">${al}</i>${(idx[iso] || {}).gc ? `<i class="chip r">★${idx[iso].gc}</i>` : ''}${(idx[iso] || {}).rk ? `<i class="chip k">🚀${idx[iso].rk}</i>` : ''}</span><span class="names">${top}</span>` : ''}</button>`;
+      const x = idx[iso];
+      const top = ((x || {}).names || []).map(esc).join('<br>');
+      h += `<button class="day${x ? ' has' : ' empty'}${iso === sel ? ' sel' : ''}${iso === todayIso ? ' today' : ''}" data-d="${iso}" ${x ? '' : 'disabled'}>
+        <span class="n">${d}</span>${x ? `<span class="chips"><i class="chip g">${count(iso, '정배열')}</i>${x.gc ? `<i class="chip r">★${x.gc}</i>` : ''}${x.rk ? `<i class="chip k">🚀${x.rk}</i>` : ''}</span><span class="names">${top}</span>` : ''}</button>`;
     }
     $('days').innerHTML = h;
   }
@@ -63,78 +63,68 @@
     view = [y, mo]; calendar();
   }
 
-  // ── 종목 카드 ──
-  function track(r) {
-    const lines = [['종가', r.close, 'c']];
-    for (const n of [5, 20, 60, 100, 120, 200, 240]) if (r[`ma${n}`] != null) lines.push([`${n}`, r[`ma${n}`], '']);
-    const vals = lines.map((l) => l[1]), lo = Math.min(...vals), hi = Math.max(...vals), span = hi - lo || 1;
-    const sorted = [...lines].sort((a, b) => a[1] - b[1]);
-    const colors = {'5': '#E24B4A', '20': '#EF9F27', '60': '#F2C230', '100': '#1D9E75', '120': '#1D9E75', '200': '#378ADD', '240': '#378ADD'};
-    // 겹치지 않게 최소 간격을 두고 배치
-    const pos = sorted.map((l) => (l[1] - lo) / span * 100);
-    for (let i = 1; i < pos.length; i++) if (pos[i] - pos[i - 1] < 9) pos[i] = pos[i - 1] + 9;
-    const over = pos.at(-1) - 100; if (over > 0) for (let i = 0; i < pos.length; i++) pos[i] = pos[i] * 100 / (100 + over);
-    return `<div class="track" aria-label="가격 순 이평선 위치"><div class="ln"></div>${sorted.map((l, i) =>
-      `<div class="mk ${l[2]}" style="left:${pos[i]}%"><i style="${l[2] ? '' : `background:${colors[l[0]]}`}"></i><span>${l[0]}</span></div>`).join('')}</div>`;
-  }
-  function card(r, sec) {
-    const cls = r.status === '정배열' ? 'g' : r.status === '정배열 직전' ? 'y' : r.status === N2 ? 'o' : r.status === GC ? 'r' : 's';
-    const dd = (x) => (x && x !== r.date ? `<em> ${md(x)}</em>` : '');
-    return `<article class="stock ${cls}">
-      <div class="st-top"><div><span class="st-name">${esc(r.name)}</span>${r.mark === 'rocket' ? '<span class="badge rkt">🚀 로켓</span>' : r.mark === 'crown' ? '<span class="badge crw">👑 진짜 골든크로스</span>' : r.mark === 'hot' ? `<span class="badge hot">🔥 과열 · 이격도 ${r.disp}%</span>` : ''}${r.gc ? `<span class="badge gcb">${stars(r)} 5·20 골든크로스${r.gclag ? ` · ⏩ GC ${r.gclag}일째` : ''}</span>` : ''}${r.status !== GC && sec === GC ? `<span class="badge st">${esc(r.status)}</span>` : ''}${r.trend_start ? '<span class="badge">추세 시작</span>' : ''}${r.status === N2 && r.lag ? `<span class="badge lag">${esc(r.lag)}</span>` : ''}${r.tracked ? '<span class="badge out">상위100 밖</span>' : ''}</div>
-      <span class="st-meta">${esc(r.market)} · ${esc(r.code)}${r.rank ? ` · ${r.rank}위` : ''}</span></div>
-      <div class="sector">${esc(r.sector)}</div>
-      <div class="nums">
-        <div><span>거래대금</span><b>${fmt(r.amount_eok)}억</b>${r.amount_estimated ? '<em> 추정</em>' : ''}${dd(r.amount_date)}</div>
-        <div><span>거래량</span><b>${fmt(r.volume)}</b>${dd(r.volume_date)}</div>
-        <div><span>종가</span><b>${fmt(r.close)}</b>${dd(r.price_date)}</div>
-      </div>${track(r)}</article>`;
-  }
+  // ── 종목 이름표(칩) ──
+  const chip = (r, extra = '') => `<button class="nchip${r.tracked ? ' out' : ''}" data-code="${esc(r.code)}">${r.gc ? `<span class="cm">${mk(r)}</span>` : r.quiet ? '<span class="cm">🌱</span>' : ''}${esc(r.name)}${r.gc ? `<i class="star">${stars(r)}</i>` : ''}${r.gclag || r.qlag ? '<small>⏩</small>' : ''}${extra}</button>`;
+  const chips = (rs, extra) => (rs.length ? `<div class="nlist">${rs.map((r) => chip(r, extra ? extra(r) : '')).join('')}</div>` : '<p class="none">없음</p>');
+
   async function lists(d) {
-    $('dayTitle').textContent = `${d.slice(0, 4)}년 ${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일 기록`;
+    $('dayTitle').textContent = `${d.slice(0, 4)}년 ${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일`;
     $('lists').innerHTML = '<p class="none">불러오는 중…</p>';
     const all = await month(d.slice(0, 7));
     if (sel !== d) return;
     if (!all) { $('lists').innerHTML = '<p class="none">이 달 기록을 불러오지 못했습니다. 인터넷 연결을 확인하세요.</p>'; return; }
-    const rows = all.filter((r) => r.date === d);
-    const secs = [[GC, '★ 오늘 새로 뜬 골든크로스 신호', 'r'], ['정배열', '완전 정배열', 'g'], ['정배열 직전', '정배열 직전 (200일선만 위)', 'y'], [N2, '정배열 직전 (다른 선 1~2개 어긋남)', 'o'], ['단기 정배열', '단기 정배열 (신규상장)', 's']];
-    $('lists').innerHTML = secs.map(([st, title, c]) => {
-      const rs = rows.filter((r) => (st === GC ? r.gc : r.status === st)).sort((a, b) => (st === GC ? ((rank(a) - rank(b)) || (b.gc - a.gc)) : 0) || (!!a.tracked - !!b.tracked) || b.amount_eok - a.amount_eok);
-      if (!rs.length && st === GC) return '';
-      if (!rs.length) return `<section class="sec"><h3 class="sec-h off"><span class="dot ${c}"></span>${title} <span class="cnt">0</span></h3><p class="none">해당 종목 없음</p></section>`;
-      const chip = (r, i) => `<button class="nchip${r.tracked ? ' out' : ''}" data-i="${i}">${r.gc ? `<span class="mk">${mk(r)}</span>` : ''}${esc(r.name)}${r.status === N2 && r.lag ? `<small>${esc(r.lag)}</small>` : ''}${r.trend_start ? '<small class="tr">추세</small>' : ''}${r.gc ? `<i class="star">${stars(r)}</i>${r.gclag ? `<small>⏩GC${r.gclag}일</small>` : ''}` : ''}</button>`;
-      return `<section class="sec">
-        <button class="sec-h" aria-expanded="false"><span class="dot ${c}"></span>${title} <span class="cnt">${rs.length}</span><span class="chev" aria-hidden="true">›</span></button>
-        <div class="nlist">${rs.map(chip).join('')}</div>
-        <div class="cards" hidden>${rs.map((r, i) => card(r, st).replace('<article class="stock', `<article data-i="${i}" class="stock`)).join('')}</div></section>`;
-    }).join('');
-    const G = await sigData();
-    if (sel !== d || !G) return;
-    const act = active(G, d);
-    const html = `<section class="sec act"><h3 class="sec-h off"><span class="dot r"></span>★ 진행 중인 신호 (최근 ${G.watch}거래일) <span class="cnt">${act.filter((a) => !a.end).length}</span></h3>
-      ${act.length ? (() => { const row = (a) => `<div class="sig st-${a.state}">
-        <div class="sg-n">${STATE[a.state].icon}${MARK[a.mark] || ''}${esc(a.name)} <span class="star">${a.tier === 2 ? '★★' : '★'}</span>${a.lag ? '<small>⏩</small>' : ''}<small>${md(a.date)} 신호</small></div>
-        <div class="sg-s"><b class="lab">${STATE[a.state].label}</b> ${a.end ? `${md(a.endDate)} · ` : `${a.n}일째 · `}고점 대비 <b>${pctf(a.dd)}</b> · 신호가 대비 <b class="${a.ret > 0 ? 'up' : a.ret < 0 ? 'down' : ''}">${pctf(a.ret)}</b>${a.state === 'corr' && a.gap != null ? ` · ${a.gap < 3 ? '<b class="near20">🚨 20일선 임박</b> ' : ''}20일선까지 <b>${a.gap.toFixed(1)}%</b>` : ''}</div></div>`;
-        const live = act.filter((a) => !a.end), done = act.filter((a) => a.end);
-        return live.map(row).join('') + (done.length ? `<details class="eps fin"><summary>🔴 비상 탈출로 끝난 신호 ${done.length}</summary>${done.map(row).join('')}</details>` : ''); })()
-        : '<p class="none">최근 신호 없음</p>'}</section>`;
-    const first = $('lists').querySelector('.sec');
-    if (first && first.querySelector('.dot.r')) first.insertAdjacentHTML('afterend', html); else $('lists').insertAdjacentHTML('afterbegin', html);
+    const rows = dayRows = all.filter((r) => r.date === d);
+    const byAmt = (a, b) => (!!a.tracked - !!b.tracked) || b.amount_eok - a.amount_eok;
+    const gcs = rows.filter((r) => r.gc).sort((a, b) => (rank(a) - rank(b)) || (b.gc - a.gc) || byAmt(a, b));
+    const qts = rows.filter((r) => r.quiet).sort(byAmt);
+    const groups = [['정배열', '완전 정배열', 'g'], ['정배열 직전', '정배열 직전 (200일선만 위)', 'y'], [N2, '정배열 직전 (다른 선 1~2개 어긋남)', 'o'], ['단기 정배열', '단기 정배열 (신규상장)', 's']];
+    $('lists').innerHTML = `
+      <section class="box">
+        <h3 class="box-h">오늘 새 신호</h3>
+        <div class="sub-h"><span class="dot r"></span>★ 골든크로스 <span class="cnt">${gcs.length}</span><span class="hint">1,000억+ ★ · 2,000억+ ★★</span></div>
+        ${chips(gcs)}
+        <div class="sub-h"><span class="dot q"></span>🌱 조용한 상승 <span class="cnt">${qts.length}</span><span class="hint">거래대금 10억~1,000억</span></div>
+        ${chips(qts)}
+      </section>
+      <section class="box" id="actbox"><h3 class="box-h">진행 중인 신호</h3><p class="none">불러오는 중…</p></section>
+      <section class="box">
+        <h3 class="box-h">이평선 배열</h3>
+        ${groups.map(([st, title, c]) => {
+          const rs = rows.filter((r) => r.status === st).sort(byAmt);
+          if (!rs.length && st === '단기 정배열') return '';
+          return `<details class="grp"${st === '정배열' ? ' open' : ''}><summary><span class="dot ${c}"></span>${title} <span class="cnt">${rs.length}</span></summary>
+            ${chips(rs, (r) => (r.status === N2 && r.lag ? `<small>${esc(r.lag)}</small>` : '') + (r.trend_start ? '<small class="tr">추세</small>' : ''))}</details>`;
+        }).join('')}
+      </section>`;
+    const G = await sigData(d);
+    if (sel !== d) return;
+    const box = $('actbox');
+    if (!G) { box.innerHTML = '<h3 class="box-h">진행 중인 신호</h3><p class="none">불러오지 못했습니다.</p>'; return; }
+    const act = active(G, d), live = act.filter((a) => !a.end), done = act.filter((a) => a.end);
+    const row = (a) => `<button class="sig st-${a.state}" data-code="${esc(a.code)}">
+        <span class="pill">${STATE[a.state].label}</span>
+        <span class="sg-n">${MARK[a.mark] || ''}${esc(a.name)}${a.tier ? `<i class="star">${a.tier === 2 ? '★★' : '★'}</i>` : ''}</span>
+        <span class="sg-r ${ud(a.ret)}">${pctf(a.ret)}</span>
+        <span class="sg-s">${md(a.date)} 신호 · ${a.end ? `${md(a.endDate)} 종료` : `${a.n}일째`} · 고점 ${pctf(a.dd)}${a.state === 'corr' && a.gap != null ? ` · ${a.gap < 3 ? '<b class="near20">🚨 20일선 임박</b> ' : ''}20일선까지 ${a.gap.toFixed(1)}%` : ''}</span>
+      </button>`;
+    box.innerHTML = `<h3 class="box-h">진행 중인 신호 <span class="cnt">${live.length}</span><span class="hint">최근 ${G.watch}거래일 · 신호가 대비</span></h3>
+      ${live.length ? live.map(row).join('') : '<p class="none">없음</p>'}
+      ${done.length ? `<details class="grp fin"><summary>🔴 비상으로 끝난 신호 <span class="cnt">${done.length}</span></summary>${done.map(row).join('')}</details>` : ''}`;
   }
 
   // 최근 20거래일 신호의 그날 기준 상태
-  //  유지 / ⚠️ 조정(고점 -7%, 20일선 위) / 🟠 위기(종가 < 20일선, 비중 조정) / 🔴 비상(종가 < 60일선, 탈출 → 신호 끝)
+  //  유지 / ⚠️ 조정(고점 -7%, 20일선 위) / 🟠 위기(종가 < 20일선, 비중 조정) / 🔴 비상(신호가 -7% 또는 고점 -10%, 탈출 → 신호 끝)
   function active(G, d) {
     const t = G.days.indexOf(d);
     if (t < 0) return [];
     return G.sigs.filter((g) => g.d < t && t - g.d <= G.watch).map((g) => {
       const n = Math.min(t - g.d, g.path.length), lv = g.lv || '';
-      const emerg = g.em != null && g.em < n ? g.em : null;   // 🔴 비상: 신호가 -7% 또는 고점 -10% 첫날
+      const emerg = g.em != null && g.em < n ? g.em : null;
       const upto = emerg !== null ? emerg + 1 : n;
       const cur = upto ? g.path[upto - 1] : g.close, top = Math.max(g.close, ...g.path.slice(0, upto));
       const o = {...g, date: G.days[g.d], n: upto, ret: (cur / g.close - 1) * 100, dd: (cur / top - 1) * 100};
       const m = g.m20 && upto ? g.m20[upto - 1] : null;
-      o.gap = m ? (cur / m - 1) * 100 : null;          // 20일선까지 남은 거리(%)
+      o.gap = m ? (cur / m - 1) * 100 : null;
       if (emerg !== null) Object.assign(o, {state: 'emerg', end: true, endDate: G.days[g.d + emerg + 1]});
       else if (lv[n - 1] === '1') o.state = 'crisis';
       else if (o.dd <= -G.trail) o.state = 'corr';
@@ -143,21 +133,92 @@
     }).sort((a, b) => (!!a.end - !!b.end) || (ST[a.state] - ST[b.state]) || (rank(a) - rank(b)) || (b.d - a.d));
   }
 
-
-  function openSec(sec, open) {
-    const h = sec.querySelector('.sec-h'), cards = sec.querySelector('.cards');
-    if (!cards) return;
-    cards.hidden = !open; h.setAttribute('aria-expanded', open); sec.classList.toggle('open', open);
+  // ── 종목 상세(아래에서 올라오는 창): 현재 증시 상태 설명 ──
+  function track(r) {
+    const lines = [['종가', r.close, 'c']];
+    for (const n of [5, 20, 60, 100, 120, 200, 240]) if (r[`ma${n}`] != null) lines.push([`${n}`, r[`ma${n}`], '']);
+    const vals = lines.map((l) => l[1]), lo = Math.min(...vals), hi = Math.max(...vals), span = hi - lo || 1;
+    const sorted = [...lines].sort((a, b) => a[1] - b[1]);
+    const colors = {'5': '#E24B4A', '20': '#EF9F27', '60': '#F2C230', '100': '#1D9E75', '120': '#1D9E75', '200': '#378ADD', '240': '#378ADD'};
+    const pos = sorted.map((l) => (l[1] - lo) / span * 100);
+    for (let i = 1; i < pos.length; i++) if (pos[i] - pos[i - 1] < 9) pos[i] = pos[i - 1] + 9;
+    const over = pos.at(-1) - 100; if (over > 0) for (let i = 0; i < pos.length; i++) pos[i] = pos[i] * 100 / (100 + over);
+    return `<div class="track" aria-label="가격 순 이평선 위치"><div class="ln"></div>${sorted.map((l, i) =>
+      `<div class="mk ${l[2]}" style="left:${pos[i]}%"><i style="${l[2] ? '' : `background:${colors[l[0]]}`}"></i><span>${l[0]}</span></div>`).join('')}</div>`;
   }
-  $('lists').addEventListener('click', (e) => {
-    const h = e.target.closest('.sec-h'), n = e.target.closest('.nchip');
-    if (h) { const sec = h.closest('.sec'); openSec(sec, sec.querySelector('.cards').hidden); return; }
-    if (n) {
-      const sec = n.closest('.sec'); openSec(sec, true);
-      const el = sec.querySelector(`.stock[data-i="${n.dataset.i}"]`);
-      if (el) { el.scrollIntoView({behavior: 'smooth', block: 'start'}); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1200); }
+
+  function explain(o, sig) {
+    // 사실 문장들
+    const m = o.ma, c = o.c, g20 = m[20] ? (c / m[20] - 1) * 100 : null, disp = m[60] ? c / m[60] * 100 : null;
+    const arr = o.st === '정배열' ? '정배열 (종가 > 5 > 20 > 60 > 100 > 200일선) — 이평선이 모두 위로 가지런한 상승 구조'
+      : o.st === '정배열 직전' ? '정배열 직전 — 200일선 하나만 아직 위에 남아 있음'
+      : o.st === N2 ? `정배열 직전(기타) — ${esc(o.lag || '')}`
+      : o.st === '단기 정배열' ? '단기 정배열 — 신규상장이라 장기선이 없음'
+      : '정배열 아님 — 이평선 순서가 흐트러진 상태';
+    const trend = o.up ? `5일선이 20일선 위 — ${md(o.since)} 골든크로스부터 ${o.sd + 1}일째 단기 상승추세`
+      : `5일선이 20일선 아래 — ${md(o.since)} 데드크로스부터 ${o.sd + 1}일째 쉬는 중`;
+    const posi = [g20 != null ? `20일선 대비 ${pctf(g20)}` : null, disp != null ? `60일선 이격도 ${disp.toFixed(0)}%${disp >= 130 ? ' (과열)' : ''}` : null].filter(Boolean).join(' · ');
+    const flow = `5일 ${pctf(o.r5)} · 20일 ${pctf(o.r20)} · 52주 고점 대비 ${pctf(o.fh)}`;
+    // 한 줄 판단
+    let verdict, tone;
+    if (sig && sig.state === 'emerg') { verdict = `🔴 비상 — 신호(${md(sig.date)}) 뒤 손절선(신호가 -7% 또는 고점 -10%)을 넘었습니다.`; tone = 'bad'; }
+    else if (m[60] && c < m[60]) { verdict = '60일선 아래 — 중기 추세가 꺾인 상태입니다.'; tone = 'bad'; }
+    else if (m[20] && c < m[20]) { verdict = '🟠 20일선 아래 — 단기 추세를 벗어난 위기 구간, 비중 조정을 생각할 때입니다.'; tone = 'warn'; }
+    else if (disp >= 130) { verdict = '🔥 60일선보다 30% 이상 높은 과열 구간 — 오른 만큼 되돌림이 클 수 있습니다.'; tone = 'warn'; }
+    else if (sig && sig.state === 'corr') { verdict = `⚠️ 고점 대비 ${pctf(sig.dd)} 조정 중이지만 20일선 위를 지키고 있습니다${sig.gap != null && sig.gap < 3 ? ' — 20일선이 가까워(3% 미만) 이탈에 주의' : ''}.`; tone = 'warn'; }
+    else if (o.up && o.st === '정배열') { verdict = '🚀 정배열 상승추세가 이어지고 있습니다.'; tone = 'good'; }
+    else if (o.up) { verdict = '단기 상승추세(5일선 > 20일선)는 살아 있지만 장기선 정리는 아직입니다.'; tone = 'ok'; }
+    else { verdict = '20일선 위지만 5일선이 20일선 아래로 내려와 숨 고르는 중입니다.'; tone = 'ok'; }
+    return {arr, trend, posi, flow, verdict, tone};
+  }
+
+  async function openStock(code) {
+    const sheet = $('sheet'), body = $('sheet-body');
+    sheet.hidden = false; document.body.classList.add('noscroll');
+    body.innerHTML = '<p class="none">불러오는 중…</p>';
+    const N = await nowData();
+    const G = N && N[code] ? await sigData(N[code].d) : null;
+    const o = N && N[code];
+    const r = dayRows.find((x) => x.code === code);
+    if (!o) { body.innerHTML = `<h3>${esc(r ? r.name : code)}</h3><p class="none">현재 상태 자료가 없습니다.</p>${r ? cardHtml(r) : ''}`; return; }
+    // 가장 최근 날짜 기준 신호 상태
+    let sig = null;
+    if (G) {
+      sig = active(G, o.d).find((a) => a.code === code) || null;
     }
-  });
+    const e = explain(o, sig);
+    const marks = o.sig ? `${MARK[o.sig.mark] || ''}${o.sig.tier === 2 ? '★★' : o.sig.tier === 1 ? '★' : ''}` : '';
+    body.innerHTML = `
+      <div class="sh-top"><div><h3>${marks ? `<span class="cm">${marks}</span> ` : ''}${esc(o.n)}</h3>
+        <p class="sh-meta">${esc(o.mk)} · ${esc(code)} · ${esc(o.sec)}</p></div>
+        <div class="sh-price"><b>${fmt(o.c)}</b><span class="${ud(o.chg)}">${pctf(o.chg)}</span><small>${md(o.d)} 종가 · ${fmt(o.amt)}억</small></div></div>
+      <p class="verdict ${e.tone}">${e.verdict}</p>
+      <dl class="facts">
+        <dt>이평선 배열</dt><dd>${e.arr}</dd>
+        <dt>단기 추세</dt><dd>${e.trend}</dd>
+        <dt>위치</dt><dd>${e.posi}</dd>
+        <dt>최근 흐름</dt><dd>${e.flow}</dd>
+        ${o.sig ? `<dt>최근 신호</dt><dd>${md(o.sig.d)} ${o.sig.mark === 'quiet' ? '🌱 조용한 상승' : `${MARK[o.sig.mark] || ''}★ 골든크로스`}${o.sig.lag ? ` (⏩ GC ${o.sig.lag}일째)` : ''}${sig ? ` → 지금 <b>${STATE[sig.state].label}</b> · 신호가 대비 ${pctf(sig.ret)} · 고점 대비 ${pctf(sig.dd)}` : o.sig.d === o.d ? ' — 오늘 새로 뜬 신호' : ' (추적 기간 20거래일 지남)'}</dd>` : ''}
+      </dl>
+      ${track({close: o.c, ...Object.fromEntries(Object.entries(o.ma).map(([k, v]) => [`ma${k}`, v]))})}
+      ${r && r.date !== o.d ? `<details class="grp"><summary>${md(r.date)} 기록 보기</summary>${cardHtml(r)}</details>` : ''}
+      <p class="sh-note">${md(o.d)} 종가 기준 자동 설명입니다. 기술적 분류일 뿐 매수 추천이 아닙니다.</p>`;
+  }
+  function cardHtml(r) {
+    const dd = (x) => (x && x !== r.date ? `<em> ${md(x)}</em>` : '');
+    return `<article class="stock">
+      <div class="st-top"><div>${r.mark === 'rocket' ? '<span class="badge rkt">🚀 로켓</span>' : r.mark === 'crown' ? '<span class="badge crw">👑 진짜 골든크로스</span>' : r.mark === 'hot' ? `<span class="badge hot">🔥 과열 · 이격도 ${r.disp}%</span>` : ''}${r.gc ? `<span class="badge gcb">${stars(r)} 골든크로스${r.gclag ? ` · ⏩ GC ${r.gclag}일째` : ''}</span>` : ''}${r.quiet ? `<span class="badge qt">🌱 조용한 상승${r.qlag ? ` · ⏩ GC ${r.qlag}일째` : ''}</span>` : ''}<span class="badge st">${esc(r.status)}</span>${r.status === N2 && r.lag ? `<span class="badge lag">${esc(r.lag)}</span>` : ''}${r.tracked ? '<span class="badge out">상위100 밖</span>' : ''}</div>
+      <span class="st-meta">${r.rank ? `${r.rank}위` : ''}</span></div>
+      <div class="nums">
+        <div><span>거래대금</span><b>${fmt(r.amount_eok)}억</b>${r.amount_estimated ? '<em> 추정</em>' : ''}${dd(r.amount_date)}</div>
+        <div><span>거래량</span><b>${fmt(r.volume)}</b>${dd(r.volume_date)}</div>
+        <div><span>종가</span><b>${fmt(r.close)}</b>${dd(r.price_date)}</div>
+      </div>${track(r)}</article>`;
+  }
+  const closeSheet = () => { $('sheet').hidden = true; document.body.classList.remove('noscroll'); };
+  $('sheet').addEventListener('click', (e) => { if (e.target.id === 'sheet' || e.target.closest('.sh-close')) closeSheet(); });
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
+  $('lists').addEventListener('click', (e) => { const b = e.target.closest('[data-code]'); if (b) openStock(b.dataset.code); });
 
   // ── 날짜별 막대 ──
   function chart() {
