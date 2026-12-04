@@ -1,0 +1,211 @@
+// 💼 내 종목: 매수 기록 → 현재가 기준 수익률 · 매도 시 확정 손익 · 보유 시 과거 통계 브리핑
+// 기록은 이 기기(브라우저) 안에만 저장된다. 다른 기기로는 '백업 코드'로 옮긴다.
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const KEY = 'gazua.my.v1';
+  const G = () => window.GZ;
+  let odds = null;
+  const oddsData = () => (odds ||= fetch(`data/odds.json?ts=${Date.now()}`, {cache: 'no-store'}).then((r) => r.json()).catch(() => { odds = null; return null; }));
+
+  const read = () => { try { const v = JSON.parse(localStorage.getItem(KEY)); return v && v.hold ? v : {hold: [], sold: []}; } catch (e) { return {hold: [], sold: []}; } };
+  const write = (v) => { try { localStorage.setItem(KEY, JSON.stringify(v)); return true; } catch (e) { alert('이 브라우저에서는 저장할 수 없습니다(개인정보 보호 모드 등).'); return false; } };
+  const uid = () => Math.random().toString(36).slice(2, 10);
+  const num = (v) => { const n = parseFloat(String(v).replace(/,/g, '')); return isFinite(n) ? n : null; };
+  const won = (n) => (n == null ? '-' : `${n < 0 ? '−' : n > 0 ? '+' : ''}${Math.abs(Math.round(n)).toLocaleString('ko-KR')}원`);
+  const today = () => { const d = new Date(Date.now() + 9 * 3600e3); return d.toISOString().slice(0, 10); };
+
+  // ── 상태창에서 '＋ 내 종목에 추가' ──
+  async function startAdd(code) {
+    const N = await G().nowData(), o = N && N[code];
+    const body = $('sheet-body');
+    const box = document.createElement('div');
+    box.className = 'myform';
+    box.innerHTML = `<h4>💼 매수 기록 · ${G().esc(o ? o.n : code)}</h4>
+      <label>매수가 (원)<input id="f-price" inputmode="decimal" value="${o ? o.c : ''}"></label>
+      <label>수량 (주, 선택)<input id="f-qty" inputmode="numeric" placeholder="비워 두면 수익률만"></label>
+      <label>매수일<input id="f-date" type="date" value="${o ? o.d : today()}"></label>
+      <div class="frow"><button class="btn pri" id="f-save">저장</button><button class="btn" id="f-cancel">취소</button></div>
+      <p class="fnote">기록은 이 폰 안에만 저장됩니다.</p>`;
+    const act = body.querySelector('.sh-act');
+    (act || body).after(box);
+    box.querySelector('#f-cancel').onclick = () => box.remove();
+    box.querySelector('#f-save').onclick = () => {
+      const price = num($('f-price').value), qty = num($('f-qty').value), date = $('f-date').value || today();
+      if (!price || price <= 0) { $('f-price').focus(); return; }
+      const v = read();
+      v.hold.push({id: uid(), code, name: o ? o.n : code, market: o ? o.mk : '', buyPrice: price, qty: qty || null, buyDate: date});
+      if (!write(v)) return;
+      G().closeSheet(); show(code);
+    };
+  }
+
+  // ── 과거 통계 브리핑 ──
+  function pickOdds(T, key) {
+    if (!T || !key) return null;
+    const [tr, p20, dp] = key.split('|');
+    return T[key] || T[`${tr}|${p20}|${dp}|*`] || T[`${tr}|${p20}|*|*`] || null;
+  }
+  const TR = {F: '정배열', U: '5일선 > 20일선(단기 상승)', D: '5일선 < 20일선(쉬는 중)'};
+  const P20 = {A: '20일선 3% 넘게 위', N: '20일선 바로 위(0~3%)', B: '20일선 아래'};
+  const DP = {L: '60일선 이격도 110% 미만', M: '이격도 110~130%', H: '이격도 130% 이상(과열)'};
+  const DD = {0: '20일 고점 근처(-3% 안)', 1: '20일 고점 대비 -3~-7%', 2: '20일 고점 대비 -7~-12%', 3: '20일 고점 대비 -12% 넘게'};
+
+  function briefing(h, o, T) {
+    const g = G(), pctf = g.pctf;
+    const pnl = (o.c / h.buyPrice - 1) * 100;
+    const stop = h.buyPrice * 0.93, toStop = (o.c / stop - 1) * 100;
+    const m20 = o.ma[20], g20 = m20 ? (o.c / m20 - 1) * 100 : null;
+    const st = o.key ? o.key.split('|') : null;
+    const od = pickOdds(T, o.key);
+    const lines = [];
+    if (st) lines.push(`지금 상태: ${TR[st[0]]} · ${P20[st[1]]} · ${DP[st[2]]} · ${DD[st[3]]}`);
+    let view = '', tone = 'ok';
+    if (od) {
+      const flat = Math.max(0, 100 - od.hit - od.miss);
+      lines.push(`과거 같은 상태 <b>${od.n.toLocaleString('ko-KR')}건</b> 기준, 그 뒤 20거래일:`);
+      lines.push(`<span class="odds"><span class="o-up" style="flex:${od.hit}"></span><span class="o-flat" style="flex:${flat || 0.0001}"></span><span class="o-dn" style="flex:${od.miss}"></span></span><span class="odds-l"><b class="up">▲ +10% 먼저 ${od.hit}%</b> · 둘 다 안 닿음 ${flat.toFixed(0)}% · <b class="down">▼ −7% 먼저 ${od.miss}%</b></span>`);
+      lines.push(`20일 뒤 오른 비율 ${od.up20}% · 평균 ${pctf(od.avg20)} (중앙 ${pctf(od.med20)})${st && st[1] !== 'B' ? ` · 10일 안 20일선 이탈 ${od.brk}%` : ''} · 20일 안 20일 고점 돌파 ${od.nh}%`);
+      const edge = od.hit - od.miss;
+      if (edge >= 8 && od.up20 >= 50) { view = '위쪽이 우세했던 상태입니다. 추세가 살아 있는 동안 보유 쪽에 무게를 둘 만합니다.'; tone = 'good'; }
+      else if (edge <= -8 || od.up20 < 45) { view = '아래쪽이 우세했던 상태입니다. 손절선과 20일선을 기준으로 비중을 점검할 때입니다.'; tone = 'bad'; }
+      else { view = '위아래가 비슷했던 상태입니다. 방향보다 20일선 지지 여부를 보고 판단하는 편이 낫습니다.'; tone = 'ok'; }
+    } else {
+      lines.push('같은 상태의 과거 사례가 적어 확률을 내지 않았습니다.');
+    }
+    // 내 위치 기준 덧붙임
+    const add = [];
+    if (o.c <= stop) { add.push(`매수가 −7% 손절선(${Math.round(stop).toLocaleString('ko-KR')}원) 아래입니다.`); tone = 'bad'; }
+    else add.push(`매수가 −7% 손절선(${Math.round(stop).toLocaleString('ko-KR')}원)까지 ${toStop.toFixed(1)}% 남았습니다.`);
+    if (st && st[1] === 'B') { add.push('20일선 아래(🟠 위기) — 비중 조정 구간입니다.'); if (tone === 'good') tone = 'ok'; }
+    else if (g20 != null && g20 < 3) add.push(`20일선까지 ${g20.toFixed(1)}% — 이탈에 주의하세요.`);
+    if (st && st[2] === 'H') add.push(`과열(이격도 130%+) — ${pnl > 0 ? '일부 이익 실현을 고려할 만합니다.' : '되돌림이 클 수 있습니다.'}`);
+    if (o.fh != null && o.fh > -3 && pnl > 0) add.push('52주 고점 근처라 새 고점 돌파 여부가 관건입니다.');
+    return {pnl, lines, view, tone, add};
+  }
+
+  // ── '내 종목' 탭 화면 ──
+  async function render(focus) {
+    const root = $('my');
+    if (!root || !G()) return;
+    const v = read(), g = G();
+    root.innerHTML = '<p class="none">불러오는 중…</p>';
+    const [N, O] = await Promise.all([g.nowData(), oddsData()]);
+    const T = O && O.table;
+    let cost = 0, val = 0, hasQty = false, real = 0, realCost = 0;
+    const holdHtml = v.hold.map((h) => {
+      const o = N && N[h.code];
+      if (!o) return `<article class="mycard"><h4>${g.esc(h.name)}</h4><p class="none">현재가 자료가 없습니다.</p>${btns(h)}</article>`;
+      const b = briefing(h, o, T);
+      if (h.qty) { hasQty = true; cost += h.buyPrice * h.qty; val += o.c * h.qty; }
+      const e = g.explain(o, null);
+      return `<article class="mycard${h.code === focus ? ' focus' : ''}" data-id="${h.id}">
+        <div class="mc-top"><button class="mc-name" data-open="${g.esc(h.code)}">${g.esc(h.name)} <small>${g.esc(o.mk)} · ${g.esc(h.code)}</small></button>
+          <span class="mc-ret ${g.ud(b.pnl)}">${g.pctf(b.pnl)}</span></div>
+        <div class="mc-nums">
+          <div><span>매수</span><b>${g.fmt(h.buyPrice)}</b><em>${g.md(h.buyDate)}</em></div>
+          <div><span>현재(${g.md(o.d)} 종가)</span><b>${g.fmt(o.c)}</b><em class="${g.ud(o.chg)}">${g.pctf(o.chg)}</em></div>
+          <div><span>${h.qty ? `${h.qty.toLocaleString('ko-KR')}주 평가손익` : '평가손익'}</span><b class="${g.ud(b.pnl)}">${h.qty ? won((o.c - h.buyPrice) * h.qty) : '수량 없음'}</b></div>
+        </div>
+        <p class="verdict ${e.tone}">${e.verdict}</p>
+        <div class="brief"><h5>📊 보유하면 — 과거 통계로 본 방향</h5>${b.lines.map((l) => `<p>${l}</p>`).join('')}
+          ${b.view ? `<p class="view ${b.tone}"><b>관점</b> ${b.view}</p>` : ''}
+          <ul>${b.add.map((a) => `<li>${a}</li>`).join('')}</ul></div>
+        ${btns(h)}
+      </article>`;
+    }).join('');
+    const soldHtml = v.sold.slice().reverse().map((h) => {
+      const r = (h.sellPrice / h.buyPrice - 1) * 100;
+      if (h.qty) { real += (h.sellPrice - h.buyPrice) * h.qty; realCost += h.buyPrice * h.qty; }
+      return `<div class="sold"><div><b>${g.esc(h.name)}</b><small>${g.md(h.buyDate)} ${g.fmt(h.buyPrice)} → ${g.md(h.sellDate)} ${g.fmt(h.sellPrice)}${h.qty ? ` · ${h.qty.toLocaleString('ko-KR')}주` : ''}</small></div>
+        <div class="sold-r"><b class="${g.ud(r)}">${r >= 0 ? '수익' : '손실'} ${g.pctf(r)}</b>${h.qty ? `<small class="${g.ud(r)}">${won((h.sellPrice - h.buyPrice) * h.qty)}</small>` : ''}</div>
+        <button class="x" data-del-sold="${h.id}" aria-label="삭제">✕</button></div>`;
+    }).join('');
+    root.innerHTML = `
+      <section class="box mysum">
+        <h3 class="box-h">💼 내 종목 <span class="cnt">${v.hold.length}</span><span class="hint">현재가 = 최근 종가</span></h3>
+        ${v.hold.length || v.sold.length ? `<div class="tiles">
+          <div class="tile"><span>평가손익</span><b class="${g.ud(val - cost)}">${hasQty ? won(val - cost) : '-'}</b>${hasQty && cost ? `<em>${g.pctf((val / cost - 1) * 100)}</em>` : ''}</div>
+          <div class="tile"><span>실현손익 (매도 완료)</span><b class="${g.ud(real)}">${realCost ? won(real) : '-'}</b>${realCost ? `<em>${g.pctf(real / realCost * 100)}</em>` : ''}</div></div>`
+          : '<p class="none">아직 기록이 없습니다. 일지에서 종목 이름을 누르고 <b>＋ 내 종목에 추가</b>를 누르세요.</p>'}
+      </section>
+      ${holdHtml}
+      ${v.sold.length ? `<section class="box"><h3 class="box-h">매도 완료 <span class="cnt">${v.sold.length}</span></h3>${soldHtml}</section>` : ''}
+      <details class="box fold"><summary>🔁 다른 기기로 옮기기 (백업 코드)</summary>
+        <p class="fnote">기록은 이 폰 브라우저에만 저장됩니다. 아래 코드를 복사해 두었다가 다른 기기의 같은 칸에 붙여넣고 '불러오기'를 누르세요.</p>
+        <textarea id="bk" rows="3">${btoa(unescape(encodeURIComponent(JSON.stringify(v))))}</textarea>
+        <div class="frow"><button class="btn" id="bk-copy">코드 복사</button><button class="btn" id="bk-load">불러오기</button></div>
+      </details>
+      <p class="sh-note">확률은 2025년 이후 전 종목(그날 거래대금 10억 이상)에서 지금과 같은 상태였던 날의 20거래일 뒤 결과입니다. 미래를 보장하지 않으며, 기술적 분류일 뿐 매수 추천이 아닙니다.</p>`;
+    if (focus) { const el = root.querySelector('.mycard.focus'); if (el) el.scrollIntoView({block: 'start'}); }
+  }
+  const btns = (h) => `<div class="frow mc-btn"><button class="btn pri" data-sell="${h.id}">매도 기록</button><button class="btn" data-edit="${h.id}">수정</button><button class="btn ghost" data-del="${h.id}">삭제</button></div>`;
+
+  function form(card, h, mode) {
+    const g = G();
+    card.querySelector('.myform')?.remove();
+    const f = document.createElement('div');
+    f.className = 'myform';
+    f.innerHTML = mode === 'sell' ? `<h4>매도 기록</h4>
+        <label>매도가 (원)<input id="s-price" inputmode="decimal" value="${card.querySelector('.mc-nums div:nth-child(2) b')?.textContent.replace(/,/g, '') || ''}"></label>
+        <label>매도일<input id="s-date" type="date" value="${today()}"></label>
+        <p class="fnote" id="s-preview"></p>
+        <div class="frow"><button class="btn pri" id="s-ok">매도 확정</button><button class="btn" id="s-no">취소</button></div>`
+      : `<h4>수정</h4>
+        <label>매수가 (원)<input id="e-price" inputmode="decimal" value="${h.buyPrice}"></label>
+        <label>수량 (주)<input id="e-qty" inputmode="numeric" value="${h.qty || ''}"></label>
+        <label>매수일<input id="e-date" type="date" value="${h.buyDate}"></label>
+        <div class="frow"><button class="btn pri" id="e-ok">저장</button><button class="btn" id="e-no">취소</button></div>`;
+    card.querySelector('.mc-btn').before(f);
+    if (mode === 'sell') {
+      const pv = () => { const p = num($('s-price').value); if (!p) { $('s-preview').textContent = ''; return; }
+        const r = (p / h.buyPrice - 1) * 100;
+        $('s-preview').innerHTML = `${r >= 0 ? '수익률' : '손실률'} <b class="${g.ud(r)}">${g.pctf(r)}</b>${h.qty ? ` · ${won((p - h.buyPrice) * h.qty)}` : ''}`; };
+      $('s-price').oninput = pv; pv();
+      $('s-no').onclick = () => f.remove();
+      $('s-ok').onclick = () => {
+        const p = num($('s-price').value); if (!p) return;
+        const v = read(), i = v.hold.findIndex((x) => x.id === h.id);
+        if (i < 0) return;
+        const [x] = v.hold.splice(i, 1);
+        v.sold.push({...x, sellPrice: p, sellDate: $('s-date').value || today()});
+        if (write(v)) render();
+      };
+    } else {
+      $('e-no').onclick = () => f.remove();
+      $('e-ok').onclick = () => {
+        const v = read(), x = v.hold.find((y) => y.id === h.id); if (!x) return;
+        x.buyPrice = num($('e-price').value) || x.buyPrice; x.qty = num($('e-qty').value) || null; x.buyDate = $('e-date').value || x.buyDate;
+        if (write(v)) render(x.code);
+      };
+    }
+  }
+
+  document.addEventListener('click', async (e) => {
+    const root = $('my'); if (!root || !root.contains(e.target)) return;
+    const t = e.target.closest('button'); if (!t) return;
+    const v = read();
+    if (t.dataset.open) { G().openStock(t.dataset.open); return; }
+    if (t.dataset.sell || t.dataset.edit) {
+      const id = t.dataset.sell || t.dataset.edit, h = v.hold.find((x) => x.id === id);
+      if (h) form(t.closest('.mycard'), h, t.dataset.sell ? 'sell' : 'edit');
+      return;
+    }
+    if (t.dataset.del) { if (confirm('이 매수 기록을 지울까요?')) { v.hold = v.hold.filter((x) => x.id !== t.dataset.del); write(v); render(); } return; }
+    if (t.dataset.delSold) { if (confirm('이 매도 기록을 지울까요?')) { v.sold = v.sold.filter((x) => x.id !== t.dataset.delSold); write(v); render(); } return; }
+    if (t.id === 'bk-copy') { try { await navigator.clipboard.writeText($('bk').value); t.textContent = '복사했습니다'; } catch (err) { $('bk').select(); } return; }
+    if (t.id === 'bk-load') {
+      try {
+        const nv = JSON.parse(decodeURIComponent(escape(atob($('bk').value.trim()))));
+        if (!nv || !Array.isArray(nv.hold) || !Array.isArray(nv.sold)) throw new Error('형식');
+        if (confirm(`보유 ${nv.hold.length}개 · 매도 ${nv.sold.length}개 기록으로 바꿀까요? (지금 기록은 덮어씁니다)`)) { write(nv); render(); }
+      } catch (err) { alert('백업 코드를 읽지 못했습니다.'); }
+    }
+  });
+
+  function show(code) {
+    document.querySelector('.tab[data-v="my"]')?.click();
+    render(code);
+  }
+  addEventListener('gz:my', () => render());
+  window.GZmy = {has: (code) => read().hold.some((h) => h.code === code), startAdd, show};
+})();
