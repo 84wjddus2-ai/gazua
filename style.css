@@ -193,3 +193,9 @@ details.eps summary{cursor:pointer;font-weight:700;font-size:14px;padding:4px 0;
 .sig.gone.win{opacity:.65}
 .sig.gone.win .sg-n{text-decoration:none}
 .sec.act details.fin{margin-top:6px}
+.sig .lab{font-weight:700}
+.sig.st-corr .lab{color:#c27a0e}
+.sig.st-crisis{background:rgba(255,138,61,.10);margin:0 -12px;padding:8px 12px}
+.sig.st-crisis .lab{color:#e06a14}
+.sig.st-emerg .lab{color:var(--up)}
+.sig.st-emerg{opacity:.6}
