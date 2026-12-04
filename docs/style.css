@@ -315,3 +315,13 @@ body.noscroll{overflow:hidden}
 .mysum .tiles{grid-template-columns:repeat(2,1fr)}
 .mysum .tile b.up{color:var(--up)}.mysum .tile b.down{color:var(--dn)}
 .odds-l{display:block;font-size:12px}.odds-l b.up{color:var(--up)}.odds-l b.down{color:var(--dn)}
+.guard{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
+.guard div{border-radius:10px;padding:8px 10px;background:var(--soft)}
+.guard div:first-child{background:#fde8e6;border:1px solid #f4c2bd}
+.guard.hit div:first-child{background:#e0322b;color:#fff;border-color:#e0322b}
+.guard.hit div:first-child span,.guard.hit div:first-child em{color:#fff}
+@media (prefers-color-scheme:dark){.guard div:first-child{background:#3d1d1c;border-color:#5c2a28}}
+.guard span{display:block;font-size:11px;color:var(--mute)}
+.guard b{font-size:17px;font-variant-numeric:tabular-nums}
+.guard em{display:block;font-style:normal;font-size:11px;color:var(--mute)}
+.tip{font-size:12.5px;background:var(--soft);border-radius:10px;padding:10px 12px;margin:10px 0 0;line-height:1.5}

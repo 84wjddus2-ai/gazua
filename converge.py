@@ -385,6 +385,20 @@ def write_odds(P, kdays):
     print(f"보유 브리핑 통계표 {len(out)}칸")
 
 
+def closes60(p, k):
+    """최근 60거래일 종가(시장 날짜 _days 에 맞춤, 거래 없는 날은 직전 종가) — 보유 중 고점·비상 가격 계산용"""
+    out, prev = [], None
+    for d in NOW_DAYS:
+        j = p["_idx"].get(d)
+        if j is not None and j <= k:
+            prev = int(p["c"][j])
+        out.append(prev)
+    return out
+
+
+NOW_DAYS = []
+
+
 def write_now(P, kdays, sectors, known, sigs):
     """종목을 누르면 보여 줄 '현재 상태' 스냅숏(now.json): 일지·신호에 나온 종목만"""
     journal = json.loads((s.DATA / "journal.json").read_text(encoding="utf-8"))["rows"]
@@ -395,7 +409,8 @@ def write_now(P, kdays, sectors, known, sigs):
         if d > last_sig.get(g["code"], ("",))[0]:
             last_sig[g["code"]] = (d, g.get("mark"), g.get("tier", 0), g["lag"])
     end = kdays[-1]
-    out = {}
+    NOW_DAYS[:] = kdays[-60:]
+    out = {"_days": [iso(d) for d in NOW_DAYS]}
     for code in codes:
         if code not in P:
             continue
@@ -418,13 +433,13 @@ def write_now(P, kdays, sectors, known, sigs):
                  ma={n: rnd(m[n]) for n in s.MA_LIST}, st=st_, lag=lag,
                  up=up, since=iso(days[j]), sd=k - j, r5=pct(c[k - 5], c[k]) if k >= 5 else None,
                  r20=pct(c[k - 20], c[k]) if k >= 20 else None, hi=int(hi), fh=pct(hi, c[k]),
-                 hi20=int(max(c[max(0, k - 19):k + 1])), key=state_key(p, k))
+                 hi20=int(max(c[max(0, k - 19):k + 1])), key=state_key(p, k), cl=closes60(p, k))
         if code in last_sig:
             d, mark, tier, lg = last_sig[code]
             o["sig"] = dict(d=iso(d), mark=mark, tier=tier, lag=lg)
         out[code] = o
     (s.DATA / "now.json").write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    print(f"현재 상태 스냅숏 {len(out)}종목")
+    print(f"현재 상태 스냅숏 {len(out) - 1}종목")
 
 
 def gc_analysis(sigs, kdays, end, sectors, known):

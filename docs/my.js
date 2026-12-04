@@ -50,6 +50,18 @@
   const DP = {L: '60일선 이격도 110% 미만', M: '이격도 110~130%', H: '이격도 130% 이상(과열)'};
   const DD = {0: '20일 고점 근처(-3% 안)', 1: '20일 고점 대비 -3~-7%', 2: '20일 고점 대비 -7~-12%', 3: '20일 고점 대비 -12% 넘게'};
 
+  // 🔴 비상 가격 = max(매수가 −7%, 매수 뒤 최고 종가 −10%) — 다음 장중 이 가격 이하면 탈출(증권사 감시 손절 주문용)
+  function guard(h, o, days) {
+    const cl = o.cl || [], ds = days || [];
+    let peak = h.buyPrice, from = ds.findIndex((d) => d >= h.buyDate);
+    if (from < 0) from = ds.length;            // 매수일이 60일보다 오래됐으면 남은 기간 전체
+    if (h.buyDate < (ds[0] || '')) from = 0;
+    for (let i = from; i < cl.length; i++) if (cl[i] != null) peak = Math.max(peak, cl[i]);
+    const byBuy = h.buyPrice * 0.93, byPeak = peak * 0.90;
+    const stop = Math.max(byBuy, byPeak);
+    return {peak, stop, by: byPeak > byBuy ? '고점' : '매수가', gap: (stop / o.c - 1) * 100, hit: o.c <= stop, m20: o.ma[20]};
+  }
+
   function briefing(h, o, T) {
     const g = G(), pctf = g.pctf;
     const pnl = (o.c / h.buyPrice - 1) * 100;
@@ -74,8 +86,7 @@
     }
     // 내 위치 기준 덧붙임
     const add = [];
-    if (o.c <= stop) { add.push(`매수가 −7% 손절선(${Math.round(stop).toLocaleString('ko-KR')}원) 아래입니다.`); tone = 'bad'; }
-    else add.push(`매수가 −7% 손절선(${Math.round(stop).toLocaleString('ko-KR')}원)까지 ${toStop.toFixed(1)}% 남았습니다.`);
+    if (o.c <= stop) tone = 'bad';
     if (st && st[1] === 'B') { add.push('20일선 아래(🟠 위기) — 비중 조정 구간입니다.'); if (tone === 'good') tone = 'ok'; }
     else if (g20 != null && g20 < 3) add.push(`20일선까지 ${g20.toFixed(1)}% — 이탈에 주의하세요.`);
     if (st && st[2] === 'H') add.push(`과열(이격도 130%+) — ${pnl > 0 ? '일부 이익 실현을 고려할 만합니다.' : '되돌림이 클 수 있습니다.'}`);
@@ -106,6 +117,10 @@
           <div><span>현재(${g.md(o.d)} 종가)</span><b>${g.fmt(o.c)}</b><em class="${g.ud(o.chg)}">${g.pctf(o.chg)}</em></div>
           <div><span>${h.qty ? `${h.qty.toLocaleString('ko-KR')}주 평가손익` : '평가손익'}</span><b class="${g.ud(b.pnl)}">${h.qty ? won((o.c - h.buyPrice) * h.qty) : '수량 없음'}</b></div>
         </div>
+        ${(() => { const gd = guard(h, o, N._days); return `<div class="guard${gd.hit ? ' hit' : ''}">
+          <div><span>🔴 비상 가격 (다음 장중 손절선)</span><b>${g.fmt(Math.ceil(gd.stop))}원</b><em>${gd.hit ? '이미 아래 — 즉시 대응' : `현재가 대비 ${g.pctf(gd.gap)}`} · ${gd.by === '고점' ? `보유 중 고점 ${g.fmt(gd.peak)}원 −10%` : '매수가 −7%'}</em></div>
+          <div><span>🟠 위기선 (20일선)</span><b>${gd.m20 ? g.fmt(gd.m20) + '원' : '-'}</b><em>${gd.m20 ? (o.c < gd.m20 ? '이미 아래' : `현재가 대비 ${g.pctf((gd.m20 / o.c - 1) * 100)}`) : ''}</em></div>
+        </div>`; })()}
         <p class="verdict ${e.tone}">${e.verdict}</p>
         <div class="brief"><h5>📊 보유하면 — 과거 통계로 본 방향</h5>${b.lines.map((l) => `<p>${l}</p>`).join('')}
           ${b.view ? `<p class="view ${b.tone}"><b>관점</b> ${b.view}</p>` : ''}
@@ -128,6 +143,7 @@
           <div class="tile"><span>실현손익 (매도 완료)</span><b class="${g.ud(real)}">${realCost ? won(real) : '-'}</b>${realCost ? `<em>${g.pctf(real / realCost * 100)}</em>` : ''}</div></div>`
           : '<p class="none">아직 기록이 없습니다. 일지에서 종목 이름을 누르고 <b>＋ 내 종목에 추가</b>를 누르세요.</p>'}
       </section>
+      ${v.hold.length ? `<p class="tip">💡 <b>장중 대응</b>: 앱은 장 마감 뒤 하루 한 번 갱신됩니다. 각 종목의 <b>🔴 비상 가격</b>을 증권사 앱의 <b>감시(스탑로스) 매도 주문</b>에 걸어 두면, 장중 그 가격에 닿는 순간 자동으로 대응됩니다. 비상 가격은 매일 장 마감 뒤 다시 계산되니 그때 주문 가격도 고쳐 주세요.</p>` : ''}
       ${holdHtml}
       ${v.sold.length ? `<section class="box"><h3 class="box-h">매도 완료 <span class="cnt">${v.sold.length}</span></h3>${soldHtml}</section>` : ''}
       <details class="box fold"><summary>🔁 다른 기기로 옮기기 (백업 코드)</summary>

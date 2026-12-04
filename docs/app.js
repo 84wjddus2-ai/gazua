@@ -105,7 +105,7 @@
         <span class="pill">${STATE[a.state].label}</span>
         <span class="sg-n">${MARK[a.mark] || ''}${esc(a.name)}${a.tier ? `<i class="star">${a.tier === 2 ? '★★' : '★'}</i>` : ''}</span>
         <span class="sg-r ${ud(a.ret)}">${pctf(a.ret)}</span>
-        <span class="sg-s">${md(a.date)} 신호 · ${a.end ? `${md(a.endDate)} 종료` : `${a.n}일째`} · 고점 ${pctf(a.dd)}${a.state === 'corr' && a.gap != null ? ` · ${a.gap < 3 ? '<b class="near20">🚨 20일선 임박</b> ' : ''}20일선까지 ${a.gap.toFixed(1)}%` : ''}</span>
+        <span class="sg-s">${md(a.date)} 신호 · ${a.end ? `${md(a.endDate)} 종료` : `${a.n}일째 · 🔴 ${fmt(Math.ceil(a.stop))}원 이하 비상`} · 고점 ${pctf(a.dd)}${a.state === 'corr' && a.gap != null ? ` · ${a.gap < 3 ? '<b class="near20">🚨 20일선 임박</b> ' : ''}20일선까지 ${a.gap.toFixed(1)}%` : ''}</span>
       </button>`;
     box.innerHTML = `<h3 class="box-h">진행 중인 신호 <span class="cnt">${live.length}</span><span class="hint">최근 ${G.watch}거래일 · 신호가 대비</span></h3>
       ${live.length ? live.map(row).join('') : '<p class="none">없음</p>'}
@@ -122,7 +122,8 @@
       const emerg = g.em != null && g.em < n ? g.em : null;
       const upto = emerg !== null ? emerg + 1 : n;
       const cur = upto ? g.path[upto - 1] : g.close, top = Math.max(g.close, ...g.path.slice(0, upto));
-      const o = {...g, date: G.days[g.d], n: upto, ret: (cur / g.close - 1) * 100, dd: (cur / top - 1) * 100};
+      const o = {...g, date: G.days[g.d], n: upto, ret: (cur / g.close - 1) * 100, dd: (cur / top - 1) * 100,
+        stop: Math.max(g.close * (1 - (G.stop || 7) / 100), top * (1 - (G.drop || 10) / 100))};   // 🔴 다음 장중 비상 가격
       const m = g.m20 && upto ? g.m20[upto - 1] : null;
       o.gap = m ? (cur / m - 1) * 100 : null;
       if (emerg !== null) Object.assign(o, {state: 'emerg', end: true, endDate: G.days[g.d + emerg + 1]});
@@ -199,7 +200,7 @@
         <dt>단기 추세</dt><dd>${e.trend}</dd>
         <dt>위치</dt><dd>${e.posi}</dd>
         <dt>최근 흐름</dt><dd>${e.flow}</dd>
-        ${o.sig ? `<dt>최근 신호</dt><dd>${md(o.sig.d)} ${o.sig.mark === 'quiet' ? '🌱 조용한 상승' : `${MARK[o.sig.mark] || ''}★ 골든크로스`}${o.sig.lag ? ` (⏩ GC ${o.sig.lag}일째)` : ''}${sig ? ` → 지금 <b>${STATE[sig.state].label}</b> · 신호가 대비 ${pctf(sig.ret)} · 고점 대비 ${pctf(sig.dd)}` : o.sig.d === o.d ? ' — 오늘 새로 뜬 신호' : ' (추적 기간 20거래일 지남)'}</dd>` : ''}
+        ${o.sig ? `<dt>최근 신호</dt><dd>${md(o.sig.d)} ${o.sig.mark === 'quiet' ? '🌱 조용한 상승' : `${MARK[o.sig.mark] || ''}★ 골든크로스`}${o.sig.lag ? ` (⏩ GC ${o.sig.lag}일째)` : ''}${sig ? ` → 지금 <b>${STATE[sig.state].label}</b> · 신호가 대비 ${pctf(sig.ret)} · 고점 대비 ${pctf(sig.dd)}${sig.end ? '' : ` · 다음 장중 <b>🔴 ${fmt(Math.ceil(sig.stop))}원</b> 이하면 비상`}` : o.sig.d === o.d ? ' — 오늘 새로 뜬 신호' : ' (추적 기간 20거래일 지남)'}</dd>` : ''}
       </dl>
       ${track({close: o.c, ...Object.fromEntries(Object.entries(o.ma).map(([k, v]) => [`ma${k}`, v]))})}
       ${r && r.date !== o.d ? `<details class="grp"><summary>${md(r.date)} 기록 보기</summary>${cardHtml(r)}</details>` : ''}
