@@ -66,7 +66,14 @@ jobs:
           git add docs/data
           if git diff --cached --quiet; then echo "바뀐 데이터 없음"; exit 0; fi
           git commit -q -m "data $(TZ=Asia/Seoul date +%F)"
-          for i in 1 2 3; do git push origin HEAD:main && break; git pull --rebase -q origin main; done
+          if ! git push origin HEAD:main; then
+            # 그사이 저장소(코드·데이터)가 바뀌었으면: 최신 버전으로 맞추고 처음부터 다시 계산해서 올림
+            git fetch -q origin main && git reset -q --hard origin/main
+            if git log --format=%s -n 30 | grep -qx "data $(TZ=Asia/Seoul date +%F)"; then echo "다른 실행이 이미 올림"; exit 0; fi
+            python3 screener.py && python3 analysis.py | tail -3 && python3 converge.py | tail -3
+            git add docs/data && git commit -q -m "data $(TZ=Asia/Seoul date +%F)"
+            git push origin HEAD:main
+          fi
           git push -f origin "$(git subtree split --prefix docs HEAD)":refs/heads/gh-pages
           echo "pushed=1" >> "$GITHUB_OUTPUT"
 
