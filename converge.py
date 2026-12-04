@@ -124,7 +124,7 @@ def patch_gcross(P, kdays, sectors, known):
             hits.setdefault(d, []).append((code, x, p, i, amt, above, crown))
     jd = s.DATA / "j"
     months = sorted({d[:6] for d in kdays})
-    gc_count = {}
+    gc_count, rk_count = {}, {}
     for ym in months:
         f = jd / f"{ym[:4]}-{ym[4:]}.json"
         rows = json.loads(f.read_text(encoding="utf-8"))["rows"] if f.exists() else []
@@ -147,6 +147,8 @@ def patch_gcross(P, kdays, sectors, known):
                 if not tier:
                     continue
                 gc_count[D] = gc_count.get(D, 0) + 1
+                if crown and is_rocket(p, i):
+                    rk_count[D] = rk_count.get(D, 0) + 1
                 if have:
                     for r in have:
                         r["gc"] = tier
@@ -175,8 +177,9 @@ def patch_gcross(P, kdays, sectors, known):
     have_days = {x["d"] for x in days}
     for x in days:
         x["gc"] = gc_count.get(x["d"], 0)
+        x["rk"] = rk_count.get(x["d"], 0)
     for D in sorted(set(gc_count) - have_days):
-        days.append(dict(d=D, scanned=None, al=0, nr=0, n2=0, sh=0, t=0, names=[], gc=gc_count[D]))
+        days.append(dict(d=D, scanned=None, al=0, nr=0, n2=0, sh=0, t=0, names=[], gc=gc_count[D], rk=rk_count.get(D, 0)))
     days.sort(key=lambda x: x["d"])
     dp.write_text(json.dumps({"rows": days}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     last = kdays[-1]

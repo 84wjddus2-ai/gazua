@@ -172,3 +172,6 @@ details.eps summary{cursor:pointer;font-weight:700;font-size:14px;padding:4px 0;
 .pushbox .admin{margin-top:10px;font-size:13px;color:var(--mute)}
 .pushbox .admin summary{cursor:pointer}
 #sharesub{margin-right:6px}
+.chip.k{background:var(--navy);color:#fff}
+@media (prefers-color-scheme:dark){.chip.k{background:#2b4a75}}
+.chip{white-space:nowrap}

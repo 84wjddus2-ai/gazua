@@ -44,7 +44,7 @@
       const al = count(iso, '정배열'), nr = count(iso, '정배열 직전'), n2 = count(iso, N2);
       const top = ((idx[iso] || {}).names || []).map(esc).join('<br>');
       h += `<button class="day${has ? ' has' : ' empty'}${iso === sel ? ' sel' : ''}${iso === todayIso ? ' today' : ''}" data-d="${iso}" ${has ? '' : 'disabled'}>
-        <span class="n">${d}</span>${has ? `<span class="chips"><i class="chip g">${al}</i><i class="chip y">${nr}</i>${n2 ? `<i class="chip o">${n2}</i>` : ''}${(idx[iso] || {}).gc ? `<i class="chip r">★${idx[iso].gc}</i>` : ''}</span><span class="names">${top}</span>` : ''}</button>`;
+        <span class="n">${d}</span>${has ? `<span class="chips"><i class="chip g">${al}</i>${(idx[iso] || {}).gc ? `<i class="chip r">★${idx[iso].gc}</i>` : ''}${(idx[iso] || {}).rk ? `<i class="chip k">🚀${idx[iso].rk}</i>` : ''}</span><span class="names">${top}</span>` : ''}</button>`;
     }
     $('days').innerHTML = h;
   }
