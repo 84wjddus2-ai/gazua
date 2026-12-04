@@ -263,3 +263,55 @@ body.noscroll{overflow:hidden}
 .sh-note{font-size:11px;color:var(--mute);margin:14px 0 0}
 .badge.qt{background:#dff1df;color:#2d6b31}
 @media (prefers-color-scheme:dark){.badge.qt{background:#1f3a21;color:#8fd693}}
+/* ── 💼 내 종목 ── */
+.tabs .tab{font-size:14px}
+.sh-act{margin-top:10px}
+.addmy{width:100%;min-height:42px;border-radius:10px;border:1px dashed var(--navy);background:transparent;color:var(--navy);font:inherit;font-weight:700;cursor:pointer}
+.addmy.on{border-style:solid;background:var(--soft)}
+@media (prefers-color-scheme:dark){.addmy{border-color:var(--yellow);color:var(--yellow)}}
+.myform{background:var(--soft);border-radius:12px;padding:12px;margin-top:10px}
+.myform h4{margin:0 0 8px;font-size:15px}
+.myform label{display:block;font-size:12px;color:var(--mute);margin-bottom:8px}
+.myform input{display:block;width:100%;margin-top:3px;min-height:40px;border:1px solid var(--line);border-radius:8px;padding:6px 10px;font:inherit;font-size:16px;background:var(--card);color:var(--ink)}
+.frow{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.btn{min-height:38px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.btn.pri{background:var(--navy);border-color:var(--navy);color:#fff}
+@media (prefers-color-scheme:dark){.btn.pri{background:#2b4a75;border-color:#2b4a75}}
+.btn.ghost{color:var(--mute)}
+.fnote{font-size:11.5px;color:var(--mute);margin:6px 0 0}
+.fnote b.up{color:var(--up)}.fnote b.down{color:var(--dn)}
+.mycard{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-top:10px}
+.mycard.focus{box-shadow:0 0 0 2px var(--navy)}
+@media (prefers-color-scheme:dark){.mycard.focus{box-shadow:0 0 0 2px var(--yellow)}}
+.mc-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.mc-name{background:none;border:0;padding:0;font:inherit;font-size:17px;font-weight:800;color:var(--ink);text-align:left;cursor:pointer}
+.mc-name small{font-size:11px;font-weight:400;color:var(--mute);margin-left:4px}
+.mc-ret{font-size:20px;font-weight:800;font-variant-numeric:tabular-nums}
+.mc-ret.up,.mycard b.up{color:var(--up)}.mc-ret.down,.mycard b.down{color:var(--dn)}
+.mc-nums{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
+.mc-nums div{background:var(--soft);border-radius:8px;padding:6px 8px}
+.mc-nums span{display:block;font-size:10.5px;color:var(--mute)}
+.mc-nums b{font-variant-numeric:tabular-nums;font-size:14px}
+.mc-nums em{display:block;font-style:normal;font-size:11px;color:var(--mute)}
+.mc-nums em.up{color:var(--up)}.mc-nums em.down{color:var(--dn)}
+.mycard .verdict{margin:10px 0 8px;font-size:13px}
+.brief{border-top:1px solid var(--line);padding-top:8px;font-size:13px}
+.brief h5{margin:0 0 6px;font-size:13px}
+.brief p{margin:4px 0}
+.brief ul{margin:6px 0 0;padding-left:18px;color:var(--ink)}
+.brief li{margin:2px 0}
+.odds{display:flex;gap:2px;height:12px;margin:8px 0 4px;font-size:11px;font-weight:700;border-radius:6px;overflow:hidden}
+.odds span{display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:hidden;min-width:0;padding:0 4px}
+.o-up{background:#e0322b;color:#fff}.o-dn{background:#1f6fe5;color:#fff}.o-flat{background:var(--soft);color:var(--mute)}
+.view{padding:8px 10px;border-radius:8px;background:var(--soft)}
+.view.good{background:#e3f4ea;color:#156b48}.view.bad{background:#fde2e0;color:#b3241d}
+@media (prefers-color-scheme:dark){.view.good{background:#173327;color:#7fd8a8}.view.bad{background:#3d1d1c;color:#ff8a84}}
+.sold{display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:center;border-top:1px solid var(--line);padding:8px 0}
+.sold small{display:block;font-size:11.5px;color:var(--mute)}
+.sold-r{text-align:right}.sold-r small{font-weight:600}
+.sold .up{color:var(--up)}.sold .down{color:var(--dn)}
+.sold .x{border:0;background:none;color:var(--mute);font-size:14px;cursor:pointer;width:30px;height:30px}
+#bk{width:100%;font:11px/1.4 ui-monospace,monospace;border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--soft);color:var(--ink);margin-top:6px}
+.mysum .tiles{grid-template-columns:repeat(2,1fr)}
+.mysum .tile b.up{color:var(--up)}.mysum .tile b.down{color:var(--dn)}
+.odds-l{display:block;font-size:12px}.odds-l b.up{color:var(--up)}.odds-l b.down{color:var(--dn)}

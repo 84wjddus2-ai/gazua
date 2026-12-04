@@ -11,8 +11,9 @@
   document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => {
     document.querySelectorAll('.tab').forEach((x) => { x.classList.toggle('on', x === t); x.setAttribute('aria-selected', x === t); });
     const v = t.dataset.v;
-    $('v-journal').hidden = v !== 'journal'; $('v-analysis').hidden = v !== 'analysis';
+    document.querySelectorAll('main.app').forEach((m) => { m.hidden = m.id !== `v-${v}`; });
     if (v === 'analysis' && !loaded) load();
+    if (v === 'my') dispatchEvent(new Event('gz:my'));
     scrollTo(0, 0);
   }));
 

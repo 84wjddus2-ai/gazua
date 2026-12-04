@@ -192,6 +192,7 @@
       <div class="sh-top"><div><h3>${marks ? `<span class="cm">${marks}</span> ` : ''}${esc(o.n)}</h3>
         <p class="sh-meta">${esc(o.mk)} · ${esc(code)} · ${esc(o.sec)}</p></div>
         <div class="sh-price"><b>${fmt(o.c)}</b><span class="${ud(o.chg)}">${pctf(o.chg)}</span><small>${md(o.d)} 종가 · ${fmt(o.amt)}억</small></div></div>
+      <div class="sh-act">${window.GZmy && window.GZmy.has(code) ? `<button class="addmy on" data-my="${esc(code)}">💼 내 종목에 있음 · 보기</button>` : `<button class="addmy" data-add="${esc(code)}">＋ 내 종목에 추가 (매수 기록)</button>`}</div>
       <p class="verdict ${e.tone}">${e.verdict}</p>
       <dl class="facts">
         <dt>이평선 배열</dt><dd>${e.arr}</dd>
@@ -216,7 +217,14 @@
       </div>${track(r)}</article>`;
   }
   const closeSheet = () => { $('sheet').hidden = true; document.body.classList.remove('noscroll'); };
-  $('sheet').addEventListener('click', (e) => { if (e.target.id === 'sheet' || e.target.closest('.sh-close')) closeSheet(); });
+  $('sheet').addEventListener('click', (e) => {
+    if (e.target.id === 'sheet' || e.target.closest('.sh-close')) { closeSheet(); return; }
+    const add = e.target.closest('[data-add]'), my = e.target.closest('[data-my]');
+    if (add && window.GZmy) window.GZmy.startAdd(add.dataset.add);
+    if (my && window.GZmy) { closeSheet(); window.GZmy.show(my.dataset.my); }
+  });
+  // 내 종목(my.js)이 쓰는 도구
+  window.GZ = {nowData, sigData, active, explain, openStock, closeSheet, md, fmt, pctf, esc, ud, STATE, MARK};
   addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
   $('lists').addEventListener('click', (e) => { const b = e.target.closest('[data-code]'); if (b) openStock(b.dataset.code); });
 
