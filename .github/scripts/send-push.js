@@ -17,7 +17,7 @@ const d = day.d;
 const rows = JSON.parse(fs.readFileSync(`docs/data/j/${d.slice(0, 7)}.json`, 'utf8')).rows.filter((r) => r.date === d);
 const names = (st, n = 4) => {
   const rs = rows.filter((r) => r.status === st).sort((a, b) => (!!a.tracked - !!b.tracked) || b.amount_eok - a.amount_eok);
-  const list = rs.slice(0, n).map((r) => (r.crown ? '👑' : '') + r.name + (r.gc === 2 ? '★★' : r.gc === 1 ? '★' : ''));
+  const list = rs.slice(0, n).map((r) => (r.crown ? '👑' : '') + (r.rocket ? '🚀' : '') + r.name + (r.gc === 2 ? '★★' : r.gc === 1 ? '★' : ''));
   return rs.length ? `${rs.length}(${list.join(', ')}${rs.length > n ? ' 외' : ''})` : '0';
 };
 let conv = [];
@@ -25,7 +25,7 @@ try {
   conv = JSON.parse(fs.readFileSync('docs/data/converge.json', 'utf8')).episodes.filter((e) => e.start === d).map((e) => e.name);
 } catch (e) { /* 수렴 데이터 없으면 생략 */ }
 const md = `${+d.slice(5, 7)}/${+d.slice(8, 10)}`;
-const gcs = rows.filter((r) => r.gc).sort((a, b) => (!!b.crown - !!a.crown) || b.gc - a.gc || b.amount_eok - a.amount_eok).map((r) => (r.crown ? '👑' : '') + r.name + (r.gc === 2 ? '★★' : '★'));
+const gcs = rows.filter((r) => r.gc).sort((a, b) => (!!b.rocket - !!a.rocket) || (!!b.crown - !!a.crown) || b.gc - a.gc || b.amount_eok - a.amount_eok).map((r) => (r.crown ? '👑' : '') + (r.rocket ? '🚀' : '') + r.name + (r.gc === 2 ? '★★' : '★'));
 const parts = [];
 if (gcs.length) parts.push(`골든크로스 ${gcs.slice(0, 5).join(', ')}${gcs.length > 5 ? ' 외' : ''}`);
 parts.push(`정배열 ${names('정배열')}`, `직전 ${names('정배열 직전', 3)}`, `직전(기타) ${day.n2}`);

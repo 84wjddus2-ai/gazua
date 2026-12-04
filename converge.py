@@ -87,6 +87,12 @@ GC1, GC2 = 1000, 2000          # 골든크로스 별표 기준 거래대금(억)
 GC = "골든크로스"
 
 
+def is_rocket(p, i):
+    """🚀: 왕관 종목 중 200일선이 20일선 아래"""
+    m200, m20 = p["ma"][200][i], p["ma"][20][i]
+    return m200 is not None and m20 is not None and m200 < m20
+
+
 def patch_gcross(P, kdays, sectors, known):
     """5일선이 20일선을 아래에서 위로 뚫은 날(골든크로스) + 거래대금 1,000억 이상 종목을
     앱용 월별 파일(j/YYYY-MM.json)과 날짜 요약(days.json)에 표시한다.
@@ -126,6 +132,7 @@ def patch_gcross(P, kdays, sectors, known):
         for r in rows:
             r.pop("gc", None)
             r.pop("crown", None)
+            r.pop("rocket", None)
         by = {}
         for r in rows:
             by.setdefault((r["date"], r["code"]), []).append(r)
@@ -145,6 +152,8 @@ def patch_gcross(P, kdays, sectors, known):
                         r["gc"] = tier
                         if crown:
                             r["crown"] = True
+                            if is_rocket(p, i):
+                                r["rocket"] = True
                     continue
                 bar_v = p["v"][i]
                 row = dict(date=D, name=x["stockName"], code=code, market=x["market"],
@@ -154,6 +163,8 @@ def patch_gcross(P, kdays, sectors, known):
                            trend_start=False, gc=tier)
                 if crown:
                     row["crown"] = True
+                    if is_rocket(p, i):
+                        row["rocket"] = True
                 for n in s.MA_LIST:
                     v = p["ma"][n][i]
                     row[f"ma{n}"] = round(v) if v is not None else None
@@ -198,7 +209,7 @@ def gc_analysis(hits, kdays, end, sectors, known):
                 result="broke" if broke else "ongoing", hold=k - i + 1, end=iso(days[stop]),
                 ret=pct(c[i], c[stop]), max_gain=pct(c[i], max(win)),
                 r5=fwd(5), r10=fwd(10), r20=fwd(20),
-                full_date=iso(days[full]) if full is not None else None, above=above, crown=crown))
+                full_date=iso(days[full]) if full is not None else None, above=above, crown=crown, rocket=bool(crown and is_rocket(p, i))))
 
     def summ(es):
         done = [e["hold"] for e in es if e["result"] == "broke"]
@@ -225,6 +236,8 @@ def gc_analysis(hits, kdays, end, sectors, known):
     groups = {"★ 1,000억+": [e for e in eps if e["tier"] == 1], "★★ 2,000억+": [e for e in eps if e["tier"] == 2],
               "(비교) 캔들이 5·20일선 위 아님": others,
               "👑 진짜 골든크로스 (20일선↑ · 거래량 5>20 · 20>60)": [e for e in eps if e["crown"]],
+              "👑🚀 왕관 + 200일선이 20일선 아래": [e for e in eps if e["rocket"]],
+              "👑 왕관 (로켓 아님)": [e for e in eps if e["crown"] and not e["rocket"]],
               "★ 왕관 아님": [e for e in eps if not e["crown"]]}
     for e in eps:
         groups.setdefault(f"당시 {e['status']}", []).append(e)
