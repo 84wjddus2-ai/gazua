@@ -192,3 +192,4 @@ details.eps summary{cursor:pointer;font-weight:700;font-size:14px;padding:4px 0;
 .sig.gone .sg-n{text-decoration:line-through;text-decoration-thickness:1px}
 .sig.gone.win{opacity:.65}
 .sig.gone.win .sg-n{text-decoration:none}
+.sec.act details.fin{margin-top:6px}

@@ -109,11 +109,13 @@
     const G = await sigData();
     if (sel !== d || !G) return;
     const act = active(G, d);
-    const html = `<section class="sec act"><h3 class="sec-h off"><span class="dot r"></span>★ 진행 중인 신호 (최근 ${G.watch}거래일) <span class="cnt">${act.length}</span></h3>
-      ${act.length ? act.map((a) => `<div class="sig${a.corr ? ' gone' + (a.corrRet >= 0 ? ' win' : '') : ''}">
+    const html = `<section class="sec act"><h3 class="sec-h off"><span class="dot r"></span>★ 진행 중인 신호 (최근 ${G.watch}거래일) <span class="cnt">${act.filter((a) => !a.corr).length}</span></h3>
+      ${act.length ? (() => { const row = (a) => `<div class="sig${a.corr ? ' gone' + (a.corrRet >= 0 ? ' win' : '') : ''}">
         <div class="sg-n">${a.corr ? (a.corrRet >= 0 ? '🏁 ' : '❌ ') : ''}${MARK[a.mark] || ''}${esc(a.name)} <span class="star">${a.tier === 2 ? '★★' : '★'}</span>${a.lag ? '<small>⏩</small>' : ''}<small>${md(a.date)} 신호</small></div>
         <div class="sg-s">${a.corr ? `${md(a.corrDate)} ${a.corrRet >= 0 ? '마감' : '정정'} (고점 대비 -${G.trail}%) · 신호가 대비 <b class="${a.corrRet > 0 ? 'up' : 'down'}">${pctf(a.corrRet)}</b>`
-          : `${a.warn ? '⚠️ ' : ''}유지 ${a.n}일째 · 고점 대비 <b class="${a.warn ? 'down' : ''}">${pctf(a.dd)}</b> · 신호가 대비 <b class="${a.ret > 0 ? 'up' : a.ret < 0 ? 'down' : ''}">${pctf(a.ret)}</b>`}</div></div>`).join('')
+          : `${a.warn ? '⚠️ ' : ''}유지 ${a.n}일째 · 고점 대비 <b class="${a.warn ? 'down' : ''}">${pctf(a.dd)}</b> · 신호가 대비 <b class="${a.ret > 0 ? 'up' : a.ret < 0 ? 'down' : ''}">${pctf(a.ret)}</b>`}</div></div>`;
+        const live = act.filter((a) => !a.corr), done = act.filter((a) => a.corr);
+        return live.map(row).join('') + (done.length ? `<details class="eps fin"><summary>🏁 마감 · ❌ 정정 ${done.length}</summary>${done.map(row).join('')}</details>` : ''); })()
         : '<p class="none">최근 신호 없음</p>'}</section>`;
     const first = $('lists').querySelector('.sec');
     if (first && first.querySelector('.dot.r')) first.insertAdjacentHTML('afterend', html); else $('lists').insertAdjacentHTML('afterbegin', html);
