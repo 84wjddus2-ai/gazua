@@ -163,11 +163,11 @@
     $('an-gc').innerHTML = `<h3>★ 골든크로스 신호 이후</h3><p class="sub">별표 신호(1,000억+ · 캔들이 5·20일선 위) 뒤 고점까지 얼마나 갔는지, 상승추세(5일선>20일선)가 며칠 갔는지, 조정·위기·비상 단계별 결과</p>
       ${tiles([['신호', s.total, '건'], ['고점까지 (중앙값)', sign(s.max_gain_median)], ['고점까지 걸린 날', dash(s.peak_days_median), '거래일'], ['상승추세 유지 (중앙값)', dash(s.hold_median), '거래일'],
         ['20일 보유 평균', sign(s.r20_avg)], ['비상 때 탈출 평균', sign(s.strat2_avg)]])}
-      <p class="note2">신호 뒤 ${d.watch}거래일 안에: ⚠️ 조정(고점 -${d.trail}%) ${dash(s.corr_rate, '%')} · 🟠 위기(20일선 이탈) ${dash(s.crisis_rate, '%')} (중앙 ${dash(s.crisis_days_median, '일째')}) · 🔴 비상(60일선 이탈) ${dash(s.emerg_rate, '%')} (중앙 ${dash(s.emerg_days_median, '일째')}, 그날 평균 ${sign(s.emerg_ret_avg)})<br>
+      <p class="note2">신호 뒤 ${d.watch}거래일 안에: ⚠️ 조정(고점 -${d.trail}%) ${dash(s.corr_rate, '%')} · 🟠 위기(20일선 이탈) ${dash(s.crisis_rate, '%')} (중앙 ${dash(s.crisis_days_median, '일째')}) · 🔴 비상(신호가 -7% 또는 고점 -10%) ${dash(s.emerg_rate, '%')} (중앙 ${dash(s.emerg_days_median, '일째')}, 그날 평균 ${sign(s.emerg_ret_avg)})<br>
         −15% 넘는 큰 손실: 그대로 보유 ${s.big_loss_hold}건 → 비상 때 탈출 ${s.big_loss_strat2}건</p>
       <table class="lagtbl conv"><tr><th>구분</th><th>사례</th><th>고점</th><th>20일 보유</th><th>🟠 위기</th><th>🔴 비상</th><th>비상 탈출</th></tr>
         ${tr('전체', s)}${order.filter((k) => g[k]).map((k) => tr(k, g[k])).join('')}</table>
-      <p class="hlabel">고점 = 고점까지 수익률 중앙값 · 위기/비상 = 신호 뒤 ${d.watch}거래일 안에 한 번이라도 20일선/60일선 아래로 내려간 비율 · 비상 탈출 = 비상이 뜬 날 판 것으로, 아니면 ${d.watch}일 뒤 판 것으로 친 평균</p>
+      <p class="hlabel">고점 = 고점까지 수익률 중앙값 · 위기 = 신호 뒤 ${d.watch}거래일 안에 한 번이라도 20일선 아래로 내려간 비율 · 비상 = 신호가 -7% 또는 고점 -10%에 닿은 비율 · 비상 탈출 = 비상이 뜬 날 판 것으로, 아니면 ${d.watch}일 뒤 판 것으로 친 평균</p>
       ${live.length ? `<details class="eps" open><summary><span class="dot g"></span>최근 ${d.watch}거래일 신호 중 비상 아닌 ${live.length}종목</summary>${live.map(row).join('')}</details>` : ''}
       ${years.map((y) => `<details class="eps" data-gy="${y}"><summary>${y}년 신호 ${d.episodes.filter((e) => e.start.startsWith(y)).length}건</summary></details>`).join('')}`;
     $('an-gc').querySelectorAll('details[data-gy]').forEach((el) => el.addEventListener('toggle', () => {
