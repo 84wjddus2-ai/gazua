@@ -35,9 +35,9 @@ try {
   const t = G.days.indexOf(d);
   for (const g of G.sigs.filter((x) => x.d < t && t - x.d <= G.watch && x.lv)) {
     const k = t - g.d - 1, lv = g.lv;
-    if (k < 0 || k >= lv.length || lv.slice(0, k).includes('2')) continue;   // 이미 비상으로 끝난 신호 제외
+    if (k < 0 || k >= lv.length || (g.em != null && g.em < k)) continue;   // 이미 비상으로 끝난 신호 제외
     const nm = (MARKS[g.mark] || '') + g.name;
-    if (lv[k] === '2') emerg.push(nm);
+    if (g.em === k) emerg.push(nm);
     else if (lv[k] === '1' && (k === 0 || lv[k - 1] === '0')) crisis.push(nm);
   }
 } catch (e) { /* 신호 경로 없으면 생략 */ }

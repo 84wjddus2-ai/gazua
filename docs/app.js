@@ -129,8 +129,7 @@
     if (t < 0) return [];
     return G.sigs.filter((g) => g.d < t && t - g.d <= G.watch).map((g) => {
       const n = Math.min(t - g.d, g.path.length), lv = g.lv || '';
-      let emerg = null;
-      for (let k = 0; k < n; k++) if (lv[k] === '2') { emerg = k; break; }
+      const emerg = g.em != null && g.em < n ? g.em : null;   // 🔴 비상: 신호가 -7% 또는 고점 -10% 첫날
       const upto = emerg !== null ? emerg + 1 : n;
       const cur = upto ? g.path[upto - 1] : g.close, top = Math.max(g.close, ...g.path.slice(0, upto));
       const o = {...g, date: G.days[g.d], n: upto, ret: (cur / g.close - 1) * 100, dd: (cur / top - 1) * 100};

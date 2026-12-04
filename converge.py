@@ -86,7 +86,8 @@ def long_state(ma, i, c):
 GC1, GC2 = 1000, 2000   # 별표 거래대금(억): ★ 1,000억+ / ★★ 2,000억+
 HOT = 130               # 60일선 이격도(%) 이 이상이면 과열 🔥 (👑·🚀 대신)
 TRAIL = 7               # 신호 뒤 고점 대비 -7% ⚠️ 조정 (상승추세 안의 조정)
-                        # 🟠 위기: 종가 < 20일선 (비중 조정) / 🔴 비상: 종가 < 60일선 (탈출, 신호 끝)
+STOP, DROP = 7, 10      # 🔴 비상(탈출, 신호 끝): 신호가 대비 -7% 또는 고점 대비 -10% 중 먼저
+                        # 🟠 위기: 종가 < 20일선 (비중 조정, 다시 올라오면 해제)
 WATCH = 20              # 신호 뒤 추적 거래일
 GC = "골든크로스"
 
@@ -137,15 +138,13 @@ def grade(p, i):
 
 
 def level(p, k):
-    """그날 위치: 2 = 종가 < 60일선(🔴 비상), 1 = 종가 < 20일선(🟠 위기), 0 = 그 위"""
+    """그날 위치: 1 = 종가 < 20일선(🟠 위기), 0 = 그 위"""
     ma, c = p["ma"], p["c"]
-    if ma[60][k] is not None and c[k] < ma[60][k]:
-        return 2
     return 1 if ma[20][k] is not None and c[k] < ma[20][k] else 0
 
 
 def follow(p, i, last):
-    """신호 뒤 20거래일: ⚠️ 조정(고점 -7%)·🟠 위기(20일선 이탈)·🔴 비상(60일선 이탈) 첫날,
+    """신호 뒤 20거래일: ⚠️ 조정(고점 -7%)·🟠 위기(20일선 이탈)·🔴 비상(신호가 -7% 또는 고점 -10%) 첫날,
     5일선이 20일선 위에 머문 기간(상승추세), 고점까지 수익률"""
     ma, c = p["ma"], p["c"]
     peak, corr, crisis, emerg = c[i], None, None, None
@@ -153,10 +152,9 @@ def follow(p, i, last):
         peak = max(peak, c[k])
         if corr is None and c[k] <= peak * (1 - TRAIL / 100):
             corr = k
-        lv = level(p, k)
-        if crisis is None and lv >= 1:
+        if crisis is None and level(p, k):
             crisis = k
-        if lv == 2:
+        if c[k] <= c[i] * (1 - STOP / 100) or c[k] <= peak * (1 - DROP / 100):
             emerg = k
             break
     k = i
@@ -232,6 +230,8 @@ def patch_gcross(P, kdays, sectors, known):
     for g in sigs:
         p, i = g["p"], g["i"]
         d0 = kpos[p["days"][i]]
+        f = follow(p, i, max(k for k, dd in enumerate(p["days"]) if dd <= kdays[-1]))
+        em = kpos.get(p["days"][f["emerg"]]) - d0 - 1 if f["emerg"] is not None else None   # 비상 날 = path[em]
         path, lv, prev, plv = [], "", p["c"][i], "0"
         for j in range(d0 + 1, min(d0 + WATCH, len(kdays) - 1) + 1):
             k = p["_idx"].get(kdays[j])
@@ -242,8 +242,8 @@ def patch_gcross(P, kdays, sectors, known):
         x = g["x"]
         recent.append(dict(code=g["code"], name=x["stockName"], market=x["market"],
                            sector=known.get(g["code"]) or sectors.get(g["code"], "-"),
-                           d=d0, tier=g["tier"], mark=g["mark"], lag=g["lag"], close=int(p["c"][i]), path=path, lv=lv))
-    (s.DATA / "gcsig.json").write_text(json.dumps(dict(days=[iso(d) for d in kdays], trail=TRAIL, watch=WATCH,
+                           d=d0, tier=g["tier"], mark=g["mark"], lag=g["lag"], close=int(p["c"][i]), path=path, lv=lv, em=em))
+    (s.DATA / "gcsig.json").write_text(json.dumps(dict(days=[iso(d) for d in kdays], trail=TRAIL, stop=STOP, drop=DROP, watch=WATCH,
                                                        sigs=recent), ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     last = kdays[-1]
     em = {"rocket": "🚀", "crown": "👑", "hot": "🔥", None: ""}
