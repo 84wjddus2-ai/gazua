@@ -90,12 +90,12 @@
     if (sel !== d) return;
     if (!all) { $('lists').innerHTML = '<p class="none">이 달 기록을 불러오지 못했습니다. 인터넷 연결을 확인하세요.</p>'; return; }
     const rows = all.filter((r) => r.date === d);
-    const secs = [[GC, '★ 5·20일선 골든크로스 + 캔들이 5·20일선 위 (1,000억+ ★ · 2,000억+ ★★ · 👑 진짜: 20일선↑·거래량5>20)', 'r'], ['정배열', '완전 정배열', 'g'], ['정배열 직전', '정배열 직전 (200일선만 위)', 'y'], [N2, '정배열 직전 (다른 선 1~2개 어긋남)', 'o'], ['단기 정배열', '단기 정배열 (신규상장)', 's']];
+    const secs = [[GC, '★ 5·20일선 골든크로스 + 캔들이 5·20일선 위 (1,000억+ ★ · 2,000억+ ★★ · 👑 진짜: 20일선↑·거래량5>20·20>60)', 'r'], ['정배열', '완전 정배열', 'g'], ['정배열 직전', '정배열 직전 (200일선만 위)', 'y'], [N2, '정배열 직전 (다른 선 1~2개 어긋남)', 'o'], ['단기 정배열', '단기 정배열 (신규상장)', 's']];
     $('lists').innerHTML = secs.map(([st, title, c]) => {
       const rs = rows.filter((r) => (st === GC ? r.gc : r.status === st)).sort((a, b) => (st === GC ? ((!!b.crown - !!a.crown) || (b.gc - a.gc)) : 0) || (!!a.tracked - !!b.tracked) || b.amount_eok - a.amount_eok);
       if (!rs.length && st === GC) return '';
       if (!rs.length) return `<section class="sec"><h3 class="sec-h off"><span class="dot ${c}"></span>${title} <span class="cnt">0</span></h3><p class="none">해당 종목 없음</p></section>`;
-      const chip = (r, i) => `<button class="nchip${r.tracked ? ' out' : ''}" data-i="${i}">${esc(r.name)}${r.status === N2 && r.lag ? `<small>${esc(r.lag)}</small>` : ''}${r.trend_start ? '<small class="tr">추세</small>' : ''}${r.gc ? `<i class="star" title="5·20 골든크로스 · 거래대금 ${r.gc === 2 ? '2,000' : '1,000'}억+${r.crown ? ' · 진짜 골든크로스(20일선 5일 전보다↑, 거래량 5일>20일 평균)' : ''}">${crown(r)}${stars(r)}</i>` : ''}</button>`;
+      const chip = (r, i) => `<button class="nchip${r.tracked ? ' out' : ''}" data-i="${i}">${esc(r.name)}${r.status === N2 && r.lag ? `<small>${esc(r.lag)}</small>` : ''}${r.trend_start ? '<small class="tr">추세</small>' : ''}${r.gc ? `<i class="star" title="5·20 골든크로스 · 거래대금 ${r.gc === 2 ? '2,000' : '1,000'}억+${r.crown ? ' · 진짜 골든크로스(20일선 5일 전보다↑, 거래량 5일>20일 평균, 20일선>60일선)' : ''}">${crown(r)}${stars(r)}</i>` : ''}</button>`;
       return `<section class="sec">
         <button class="sec-h" aria-expanded="false"><span class="dot ${c}"></span>${title} <span class="cnt">${rs.length}</span><span class="chev" aria-hidden="true">›</span></button>
         <div class="nlist">${rs.map(chip).join('')}</div>
