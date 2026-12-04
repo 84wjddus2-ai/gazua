@@ -150,28 +150,31 @@
 
   function gcross(d) {
     const s = d.summary, g = d.groups;
-    const st = (e) => (e.crown ? '👑' : '') + (e.rocket ? '🚀' : '') + (e.tier === 2 ? '★★' : '★');
+    const MK = {rocket: '🚀', crown: '👑', hot: '🔥'};
+    const st = (e) => (MK[e.mark] || '') + (e.tier === 2 ? '★★' : '★') + (e.lag ? '⏩' : '');
     const row = (e) => `<div class="ep w"><div class="nm">${esc(e.name)} <span class="gst">${st(e)}</span><small>${esc(e.market)} · ${esc(e.sector)}</small></div>
-      <div class="rt ${cls(e.ret)}" title="${e.result === 'broke' ? '깨진 날' : '지금까지'} 수익률">${sign(e.ret)}${e.result === 'broke' ? '' : '<small> 현재</small>'}</div>
-      <div class="dt">${e.start.slice(2).replace(/-/g, '.')} 골든크로스 · ${Math.round(e.amount).toLocaleString('ko-KR')}억 · 당시 ${esc(e.status)}</div>
-      <div class="ex"><span class="dot ${e.result === 'broke' ? 'b' : 'g'}"></span>${e.result === 'broke' ? `${md(e.end)} 깨짐 · ${e.hold}일 유지` : `<b>${e.hold}일째 유지 중</b>`} · 최고 ${sign(e.max_gain)}${e.r20 != null ? ` · 20일 뒤 ${sign(e.r20)}` : ''}${e.full_date ? ` · ${md(e.full_date)} 정배열` : ''}</div></div>`;
-    const tr = (k, v) => `<tr><td>${esc(k)}</td><td>${v.total}</td><td>${dash(v.hold_median, '일')}</td><td class="${cls(v.r20_avg)}">${sign(v.r20_avg)}</td><td>${dash(v.r20_up, '%')}</td><td>${dash(v.full_rate, '%')}</td></tr>`;
-    const order = ['👑 진짜 골든크로스 (20일선↑ · 거래량 5>20 · 20>60)', '👑🚀 왕관 + 200일선이 20일선 아래', '👑 왕관 (로켓 아님)', '★ 왕관 아님', '★ 1,000억+', '★★ 2,000억+', '(비교) 캔들이 5·20일선 위 아님', '당시 정배열', '당시 정배열 직전', '당시 정배열 직전(기타)', '당시 해당 없음', '장기 정배열(60>100>200)', '장기선 혼조', '장기 역배열(200>100>60)'];
+      <div class="rt ${cls(e.corr_date ? e.corr_ret : e.r20 ?? e.now_ret)}">${e.corr_date ? sign(e.corr_ret) : e.r20 != null ? sign(e.r20) : sign(e.now_ret) + '<small> 현재</small>'}</div>
+      <div class="dt">${e.start.slice(2).replace(/-/g, '.')} 신호${e.lag ? ` (GC ${e.lag}일째)` : ''} · ${Math.round(e.amount).toLocaleString('ko-KR')}억 · 이격도 ${dash(e.disp, '%')} · 당시 ${esc(e.status)}</div>
+      <div class="ex">${e.corr_date ? `<span class="dot b"></span>${md(e.corr_date)} ${e.corr_ret >= 0 ? '🏁 마감' : '❌ 정정'} (${e.corr_days}일째)` : `<span class="dot g"></span>정정 없음${e.r20 != null ? ' · 20일 뒤' : ''}`} · 고점 ${sign(e.max_gain)} (${e.peak_days}일째) · 상승추세 ${e.hold}일${e.result === 'ongoing' ? ' 유지 중' : ''}</div></div>`;
+    const tr = (k, v) => `<tr><td>${esc(k)}</td><td>${v.total}</td><td>${sign(v.max_gain_median)}</td><td>${dash(v.hold_median, '일')}</td><td class="${cls(v.r20_avg)}">${sign(v.r20_avg)}</td><td>${dash(v.corr_rate, '%')}</td><td class="${cls(v.strat_avg)}">${sign(v.strat_avg)}</td></tr>`;
+    const order = ['🚀 로켓 (정배열 + 진짜 골든크로스)', '👑 왕관 (진짜 골든크로스, 정배열 아님)', '★ 별표만', '🔥 과열 (60일선 이격도 130%+)', '골든크로스 당일 신호', '⏩ 따라잡기 (골든크로스 며칠 뒤)', '★ 1,000억+', '★★ 2,000억+'];
     const years = [...new Set(d.episodes.map((e) => e.start.slice(0, 4)))].sort().reverse();
-    $('an-gc').innerHTML = `<h3>★ 5·20 골든크로스 이후</h3><p class="sub">5·20 골든크로스 + 캔들이 5·20일선 위 + 거래대금 1,000억+ 종목이 그 뒤 5일선을 20일선 위에 며칠 유지했는지, 그동안 성과</p>
-      ${tiles([['사례', s.total, '건'], ['유지 기간 (중앙값)', dash(s.hold_median), '거래일'], ['20일 뒤 평균', sign(s.r20_avg)], ['20일 뒤 오른 비율', dash(s.r20_up), '%'],
-        ['깨질 때 평균', sign(s.ret_broke_avg)], ['유지 중 평균 최고', sign(s.max_gain_avg)]])}
-      ${seg([['지금 유지 중', s.ongoing, 'g'], ['깨짐', s.broke, 'b']])}
-      ${hist(s.buckets, '깨질 때까지 유지한 기간 (깨진 사례 수)')}
-      <p class="note2">5일 뒤 평균 ${sign(s.r5_avg)} (오른 비율 ${dash(s.r5_up, '%')}) · 10일 뒤 ${sign(s.r10_avg)} (${dash(s.r10_up, '%')}) · 깨질 때 진입가보다 높았던 비율 ${dash(s.ret_broke_up, '%')} · 60일 안 정배열 도달 ${dash(s.full_rate, '%')}</p>
-      <table class="lagtbl conv"><tr><th>구분</th><th>사례</th><th>유지</th><th>20일 뒤</th><th>20일 상승</th><th>정배열</th></tr>
+    const live = d.ongoing.filter((e) => !e.corr_date);
+    $('an-gc').innerHTML = `<h3>★ 골든크로스 신호 이후</h3><p class="sub">별표 신호(1,000억+ · 캔들이 5·20일선 위) 뒤 고점까지 얼마나 갔는지, 상승추세(5일선>20일선)가 며칠 갔는지, 고점 대비 -${d.trail}% 정정 결과</p>
+      ${tiles([['신호', s.total, '건'], ['고점까지 (중앙값)', sign(s.max_gain_median)], ['고점까지 걸린 날', dash(s.peak_days_median), '거래일'], ['상승추세 유지 (중앙값)', dash(s.hold_median), '거래일'],
+        ['20일 보유 평균', sign(s.r20_avg)], ['정정 적용 평균', sign(s.strat_avg)]])}
+      <p class="note2">${d.watch}거래일 안에 고점 대비 -${d.trail}%에 닿은 신호 ${dash(s.corr_rate, '%')} (그중 🏁 신호가보다 높게 마감 ${dash(s.corr_pos_rate, '%')} · ❌ 손실 정정 ${dash(s.corr_pos_rate == null ? null : Math.round((100 - s.corr_pos_rate) * 10) / 10, '%')}) · 닿기까지 중앙 ${dash(s.corr_days_median, '일')} · 그날 평균 ${sign(s.corr_ret_avg)}<br>
+        정정되지 않고 버틴 신호의 20일 뒤 평균 ${sign(s.keep_r20_avg)} (오른 비율 ${dash(s.keep_r20_up, '%')}) · −15% 넘는 큰 손실: 그대로 보유 ${s.big_loss_hold}건 → 정정 적용 ${s.big_loss_strat}건</p>
+      <table class="lagtbl conv"><tr><th>구분</th><th>사례</th><th>고점</th><th>추세</th><th>20일 보유</th><th>-7% 닿음</th><th>정정 적용</th></tr>
         ${tr('전체', s)}${order.filter((k) => g[k]).map((k) => tr(k, g[k])).join('')}</table>
-      ${d.ongoing.length ? `<details class="eps" open><summary><span class="dot g"></span>지금 유지 중 ${d.ongoing.length}종목</summary>${d.ongoing.map(row).join('')}</details>` : ''}
-      ${years.map((y) => `<details class="eps" data-gy="${y}"><summary>${y}년 골든크로스 ${d.episodes.filter((e) => e.start.startsWith(y)).length}건</summary></details>`).join('')}`;
+      <p class="hlabel">고점 = 고점까지 수익률 중앙값 · 추세 = 5일선이 20일선 위에 머문 거래일 중앙값 · 정정 적용 = 정정되면 그날, 아니면 20일 뒤에 판 것으로 친 평균</p>
+      ${live.length ? `<details class="eps" open><summary><span class="dot g"></span>최근 ${d.watch}거래일 신호 중 정정 안 된 ${live.length}종목</summary>${live.map(row).join('')}</details>` : ''}
+      ${years.map((y) => `<details class="eps" data-gy="${y}"><summary>${y}년 신호 ${d.episodes.filter((e) => e.start.startsWith(y)).length}건</summary></details>`).join('')}`;
     $('an-gc').querySelectorAll('details[data-gy]').forEach((el) => el.addEventListener('toggle', () => {
       if (el.open && !el.dataset.done) { el.insertAdjacentHTML('beforeend', d.episodes.filter((e) => e.start.startsWith(el.dataset.gy)).reverse().map(row).join('')); el.dataset.done = 1; }
     }));
   }
+
 
   async function load() {
     try {
