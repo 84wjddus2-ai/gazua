@@ -90,6 +90,8 @@ STOP, DROP = 7, 10      # 🔴 비상(탈출, 신호 끝): 신호가 대비 -7% 
                         # 🟠 위기: 종가 < 20일선 (비중 조정, 다시 올라오면 해제)
 WATCH = 20              # 신호 뒤 추적 거래일
 GC = "골든크로스"
+QUIET = "조용한 상승"
+QLO = 10                # 🌱 조용한 상승: 거래대금 10억~1,000억 + 🚀 조건(정배열 + 진짜 골든크로스 + 과열 아님)
 
 
 def find_signals(P, kdays):
@@ -119,6 +121,36 @@ def find_signals(P, kdays):
                 continue
             fired = True
             out.append(dict(code=code, x=x, p=p, i=i, amt=A, lag=i - run))
+    return out
+
+
+def find_quiet(P, kdays):
+    """🌱 조용한 상승: 골든크로스 구간마다 처음으로 [거래대금 10억~1,000억 + 캔들 몸통이 5·20일선 위 + 🚀 조건]을 맞춘 날"""
+    kset, last = set(kdays), kdays[-1]
+    out = []
+    for code, (x, p) in P.items():
+        ma, c, o, days, amt = p["ma"], p["c"], p["o"], p["days"], p["amt"]
+        run, fired = None, False
+        for i in range(1, len(days)):
+            if days[i] > last:
+                break
+            a5, a20, b5, b20 = ma[5][i], ma[20][i], ma[5][i - 1], ma[20][i - 1]
+            if None in (a5, a20, b5, b20):
+                continue
+            if b5 <= b20 and a5 > a20:
+                run, fired = i, False
+            elif a5 <= a20:
+                run = None
+                continue
+            if run is None or fired or days[i] not in kset:
+                continue
+            A = amt[i] / 1e8
+            if not (QLO <= A < GC1) or min(o[i], c[i]) <= max(a5, a20):
+                continue
+            if grade(p, i)[0] != "rocket":
+                continue
+            fired = True
+            out.append(dict(code=code, x=x, p=p, i=i, amt=A, lag=i - run, tier=0, quiet=True))
     return out
 
 
@@ -169,6 +201,10 @@ def patch_gcross(P, kdays, sectors, known):
     """신호를 앱용 월별 파일(j/YYYY-MM.json)·날짜 요약(days.json)에 표시하고, 신호 뒤 경로(gcsig.json)를 쓴다.
     analysis.py 의 publish() 다음에 돌아야 한다(매일 순서: screener → analysis → converge)."""
     sigs = find_signals(P, kdays)
+    quiet = find_quiet(P, kdays)
+    qby_month, qt_count = {}, {}
+    for g in quiet:
+        qby_month.setdefault(g["p"]["days"][g["i"]][:6], []).append(g)
     kpos = {d: n for n, d in enumerate(kdays)}
     jd = s.DATA / "j"
     by_month = {}
@@ -178,9 +214,9 @@ def patch_gcross(P, kdays, sectors, known):
     for ym in sorted({d[:6] for d in kdays}):
         f = jd / f"{ym[:4]}-{ym[4:]}.json"
         rows = json.loads(f.read_text(encoding="utf-8"))["rows"] if f.exists() else []
-        rows = [r for r in rows if r["status"] != GC]
+        rows = [r for r in rows if r["status"] not in (GC, QUIET)]
         for r in rows:
-            for k in ("gc", "crown", "rocket", "mark", "gclag", "disp"):
+            for k in ("gc", "crown", "rocket", "mark", "gclag", "disp", "quiet", "qlag"):
                 r.pop(k, None)
         by = {}
         for r in rows:
@@ -212,16 +248,36 @@ def patch_gcross(P, kdays, sectors, known):
                 v = p["ma"][n][i]
                 row[f"ma{n}"] = round(v) if v is not None else None
             rows.append(row)
+        for g in qby_month.get(ym, []):
+            x, p, i = g["x"], g["p"], g["i"]
+            D = iso(p["days"][i])
+            g["mark"], g["disp"], g["full"], g["crown"] = "quiet", *grade(p, i)[1:]
+            qt_count[D] = qt_count.get(D, 0) + 1
+            have = by.get((D, g["code"]))
+            if have:
+                for r in have:
+                    r.update(quiet=1, qlag=g["lag"])
+                continue
+            row = dict(date=D, name=x["stockName"], code=g["code"], market=x["market"],
+                       sector=known.get(g["code"]) or sectors.get(g["code"], "-"), status=QUIET, rank=None,
+                       amount_eok=round(g["amt"]), amount_date=D, amount_estimated=True,
+                       volume=int(p["v"][i]), volume_date=D, close=int(p["c"][i]), price_date=D, trend_start=False,
+                       quiet=1, qlag=g["lag"])
+            for n in s.MA_LIST:
+                v = p["ma"][n][i]
+                row[f"ma{n}"] = round(v) if v is not None else None
+            rows.append(row)
         f.write_text(json.dumps({"rows": rows}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    sigs = [g for g in sigs if "tier" in g]
+    sigs = [g for g in sigs if "tier" in g] + quiet
 
     dp = s.DATA / "days.json"
     days = json.loads(dp.read_text(encoding="utf-8"))["rows"]
     have_days = {x["d"] for x in days}
     for x in days:
-        x["gc"], x["rk"] = gc_count.get(x["d"], 0), rk_count.get(x["d"], 0)
-    for D in sorted(set(gc_count) - have_days):
-        days.append(dict(d=D, scanned=None, al=0, nr=0, n2=0, sh=0, t=0, names=[], gc=gc_count[D], rk=rk_count.get(D, 0)))
+        x["gc"], x["rk"], x["qt"] = gc_count.get(x["d"], 0), rk_count.get(x["d"], 0), qt_count.get(x["d"], 0)
+    for D in sorted((set(gc_count) | set(qt_count)) - have_days):
+        days.append(dict(d=D, scanned=None, al=0, nr=0, n2=0, sh=0, t=0, names=[], gc=gc_count.get(D, 0),
+                         rk=rk_count.get(D, 0), qt=qt_count.get(D, 0)))
     days.sort(key=lambda x: x["d"])
     dp.write_text(json.dumps({"rows": days}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
@@ -244,14 +300,65 @@ def patch_gcross(P, kdays, sectors, known):
         recent.append(dict(code=g["code"], name=x["stockName"], market=x["market"],
                            sector=known.get(g["code"]) or sectors.get(g["code"], "-"),
                            d=d0, tier=g["tier"], mark=g["mark"], lag=g["lag"], close=int(p["c"][i]), path=path, lv=lv, m20=m20, em=em))
-    (s.DATA / "gcsig.json").write_text(json.dumps(dict(days=[iso(d) for d in kdays], trail=TRAIL, stop=STOP, drop=DROP, watch=WATCH,
-                                                       sigs=recent), ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    # 앱은 고른 달의 파일만 받는다: gs/YYYY-MM.json = 그 달 어느 날이라도 '진행 중'일 수 있는 신호(신호 날 ~ +20거래일)
+    gd = s.DATA / "gs"
+    gd.mkdir(exist_ok=True)
+    meta = dict(days=[iso(d) for d in kdays], trail=TRAIL, stop=STOP, drop=DROP, watch=WATCH)
+    for ym in sorted({d[:6] for d in kdays}):
+        pos = [n for n, d in enumerate(kdays) if d[:6] == ym]
+        lo, hi = pos[0], pos[-1]
+        part = [g for g in recent if g["d"] <= hi and g["d"] + WATCH >= lo]
+        (gd / f"{ym[:4]}-{ym[4:]}.json").write_text(json.dumps(dict(meta, sigs=part), ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    old = s.DATA / "gcsig.json"
+    if old.exists():
+        old.unlink()
     last = kdays[-1]
     em = {"rocket": "🚀", "crown": "👑", "hot": "🔥", None: ""}
     print(f"별표 신호 {len(sigs)}건 · {iso(last)}:",
-          ", ".join(f"{em[g['mark']]}{g['x']['stockName']}{'★★' if g['tier'] == 2 else '★'}{'⏩' if g['lag'] else ''}"
+          ", ".join(f"{em.get(g['mark'], '🌱')}{g['x']['stockName']}{'★★' if g['tier'] == 2 else '★' if g['tier'] else ''}{'⏩' if g['lag'] else ''}"
                     for g in sigs if g["p"]["days"][g["i"]] == last) or "없음")
     return sigs
+
+
+def write_now(P, kdays, sectors, known, sigs):
+    """종목을 누르면 보여 줄 '현재 상태' 스냅숏(now.json): 일지·신호에 나온 종목만"""
+    journal = json.loads((s.DATA / "journal.json").read_text(encoding="utf-8"))["rows"]
+    codes = {r["code"] for r in journal} | {g["code"] for g in sigs}
+    last_sig = {}
+    for g in sigs:
+        d = g["p"]["days"][g["i"]]
+        if d > last_sig.get(g["code"], ("",))[0]:
+            last_sig[g["code"]] = (d, g.get("mark"), g.get("tier", 0), g["lag"])
+    end = kdays[-1]
+    out = {}
+    for code in codes:
+        if code not in P:
+            continue
+        x, p = P[code]
+        days, c, ma, v = p["days"], p["c"], p["ma"], p["v"]
+        ks = [k for k, d in enumerate(days) if d <= end]
+        if len(ks) < 2:
+            continue
+        k = ks[-1]
+        m = {n: ma[n][k] for n in s.MA_LIST}
+        st_, lag = s.classify(c[k], m)
+        j = k                                   # 5일선·20일선 관계가 시작된 날
+        up = ma[5][k] is not None and ma[20][k] is not None and ma[5][k] > ma[20][k]
+        while j > 0 and ma[5][j - 1] is not None and ma[20][j - 1] is not None and (ma[5][j - 1] > ma[20][j - 1]) == up:
+            j -= 1
+        hi = max(c[max(0, k - 249):k + 1])
+        rnd = lambda val: round(val) if val is not None else None
+        o = dict(n=x["stockName"], mk=x["market"], sec=known.get(code) or sectors.get(code, "-"), d=iso(days[k]),
+                 c=int(c[k]), chg=pct(c[k - 1], c[k]), amt=round(p["amt"][k] / 1e8), v=int(v[k]),
+                 ma={n: rnd(m[n]) for n in s.MA_LIST}, st=st_, lag=lag,
+                 up=up, since=iso(days[j]), sd=k - j, r5=pct(c[k - 5], c[k]) if k >= 5 else None,
+                 r20=pct(c[k - 20], c[k]) if k >= 20 else None, hi=int(hi), fh=pct(hi, c[k]))
+        if code in last_sig:
+            d, mark, tier, lg = last_sig[code]
+            o["sig"] = dict(d=iso(d), mark=mark, tier=tier, lag=lg)
+        out[code] = o
+    (s.DATA / "now.json").write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    print(f"현재 상태 스냅숏 {len(out)}종목")
 
 
 def gc_analysis(sigs, kdays, end, sectors, known):
@@ -320,7 +427,10 @@ def gc_analysis(sigs, kdays, end, sectors, known):
                 "1~3일": (1, 3), "4~5일": (4, 5), "6~10일": (6, 10), "11~20일": (11, 20),
                 "21~40일": (21, 40), "41일+": (41, 10 ** 6)}.items()})
 
+    qeps = [e for e in eps if e["mark"] == "quiet"]
+    eps = [e for e in eps if e["mark"] != "quiet"]
     groups = {
+        "🌱 조용한 상승 (거래대금 10억~1,000억 + 🚀 조건)": qeps,
         "🚀 로켓 (정배열 + 진짜 골든크로스)": [e for e in eps if e["mark"] == "rocket"],
         "👑 왕관 (진짜 골든크로스, 정배열 아님)": [e for e in eps if e["mark"] == "crown"],
         "🔥 과열 (60일선 이격도 130%+)": [e for e in eps if e["mark"] == "hot"],
@@ -333,7 +443,7 @@ def gc_analysis(sigs, kdays, end, sectors, known):
     active = [e for e in eps if e["days_since"] <= WATCH]
     out = dict(asof=iso(end), start=iso(kdays[0]), trail=TRAIL, watch=WATCH,
                summary=summ(eps), groups={k: summ(v) for k, v in groups.items()},
-               ongoing=sorted(active, key=lambda e: e["start"], reverse=True), episodes=eps)
+               ongoing=sorted(active, key=lambda e: e["start"], reverse=True), episodes=eps)   # 🌱 목록은 통계만
     (s.DATA / "gcross.json").write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print("별표 신호 이후", json.dumps(out["summary"], ensure_ascii=False))
     for k, v in out["groups"].items():
@@ -443,6 +553,7 @@ def main():
             groups.setdefault("VWMA 위 + 장기 정배열", []).append(e)
     gc_sigs = patch_gcross(P, kdays, sectors, known)
     gc_analysis(gc_sigs, kdays, end, sectors, known)
+    write_now(P, kdays, sectors, known, gc_sigs)
     recent_from = kdays[max(0, len(kdays) - RECENT)]
     out = dict(asof=iso(end), start=iso(kdays[0]), params=dict(tight=TIGHT, wide=WIDE, lookback=LOOKBACK, horizon=HORIZON, recent=RECENT),
                summary=summ(eps), groups={k: summ(v) for k, v in groups.items()},

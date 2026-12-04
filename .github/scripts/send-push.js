@@ -31,7 +31,7 @@ const gcs = rows.filter((r) => r.gc).sort((a, b) => (RANK[a.mark] ?? 2) - (RANK[
 // 오늘 🟠 위기(20일선 이탈)·🔴 비상(60일선 이탈)에 처음 들어간 최근 신호
 let crisis = [], emerg = [];
 try {
-  const G = JSON.parse(fs.readFileSync('docs/data/gcsig.json', 'utf8'));
+  const G = JSON.parse(fs.readFileSync(`docs/data/gs/${d.slice(0, 7)}.json`, 'utf8'));
   const t = G.days.indexOf(d);
   for (const g of G.sigs.filter((x) => x.d < t && t - x.d <= G.watch && x.lv)) {
     const k = t - g.d - 1, lv = g.lv;
@@ -43,6 +43,8 @@ try {
 } catch (e) { /* 신호 경로 없으면 생략 */ }
 const parts = [];
 if (gcs.length) parts.push(`새 신호 ${gcs.slice(0, 5).join(', ')}${gcs.length > 5 ? ' 외' : ''}`);
+const qts = rows.filter((r) => r.quiet).sort((a, b) => b.amount_eok - a.amount_eok).map((r) => '🌱' + r.name);
+if (qts.length) parts.push(`조용한 상승 ${qts.slice(0, 4).join(', ')}${qts.length > 4 ? ' 외' : ''}`);
 if (emerg.length) parts.push(`🔴비상(탈출) ${emerg.slice(0, 4).join(', ')}${emerg.length > 4 ? ' 외' : ''}`);
 if (crisis.length) parts.push(`🟠위기 ${crisis.slice(0, 4).join(', ')}${crisis.length > 4 ? ' 외' : ''}`);
 parts.push(`정배열 ${names('정배열')}`, `직전 ${names('정배열 직전', 3)}`, `직전(기타) ${day.n2}`);
