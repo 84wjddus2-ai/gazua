@@ -5,6 +5,8 @@
   const MARK = {rocket: '🚀', crown: '👑', hot: '🔥'}, RANK = {rocket: 0, crown: 1, hot: 3};
   const mk = (r) => MARK[r.mark] || '';
   const rank = (r) => (r.mark in RANK ? RANK[r.mark] : 2);
+  const STATE = {ok: {icon: '', label: '유지'}, corr: {icon: '⚠️', label: '조정'}, crisis: {icon: '🟠', label: '위기 · 비중 조정'}, emerg: {icon: '🔴', label: '비상 · 탈출'}};
+  const ST = {crisis: 0, corr: 1, ok: 2, emerg: 3};
   const pctf = (v) => `${v > 0 ? '+' : ''}${v.toFixed(1)}%`;
   let SIG = null;   // 진행 중인 신호용 (gcsig.json, 처음 한 번만 받음)
   const sigData = () => (SIG ||= fetch(`data/gcsig.json?ts=${Date.now()}`, {cache: 'no-store'}).then((r) => r.json()).catch(() => { SIG = null; return null; }));
@@ -109,36 +111,37 @@
     const G = await sigData();
     if (sel !== d || !G) return;
     const act = active(G, d);
-    const html = `<section class="sec act"><h3 class="sec-h off"><span class="dot r"></span>★ 진행 중인 신호 (최근 ${G.watch}거래일) <span class="cnt">${act.filter((a) => !a.corr).length}</span></h3>
-      ${act.length ? (() => { const row = (a) => `<div class="sig${a.corr ? ' gone' + (a.corrRet >= 0 ? ' win' : '') : ''}">
-        <div class="sg-n">${a.corr ? (a.corrRet >= 0 ? '🏁 ' : '❌ ') : ''}${MARK[a.mark] || ''}${esc(a.name)} <span class="star">${a.tier === 2 ? '★★' : '★'}</span>${a.lag ? '<small>⏩</small>' : ''}<small>${md(a.date)} 신호</small></div>
-        <div class="sg-s">${a.corr ? `${md(a.corrDate)} ${a.corrRet >= 0 ? '마감' : '정정'} (고점 대비 -${G.trail}%) · 신호가 대비 <b class="${a.corrRet > 0 ? 'up' : 'down'}">${pctf(a.corrRet)}</b>`
-          : `${a.warn ? '⚠️ ' : ''}유지 ${a.n}일째 · 고점 대비 <b class="${a.warn ? 'down' : ''}">${pctf(a.dd)}</b> · 신호가 대비 <b class="${a.ret > 0 ? 'up' : a.ret < 0 ? 'down' : ''}">${pctf(a.ret)}</b>`}</div></div>`;
-        const live = act.filter((a) => !a.corr), done = act.filter((a) => a.corr);
-        return live.map(row).join('') + (done.length ? `<details class="eps fin"><summary>🏁 마감 · ❌ 정정 ${done.length}</summary>${done.map(row).join('')}</details>` : ''); })()
+    const html = `<section class="sec act"><h3 class="sec-h off"><span class="dot r"></span>★ 진행 중인 신호 (최근 ${G.watch}거래일) <span class="cnt">${act.filter((a) => !a.end).length}</span></h3>
+      ${act.length ? (() => { const row = (a) => `<div class="sig st-${a.state}">
+        <div class="sg-n">${STATE[a.state].icon}${MARK[a.mark] || ''}${esc(a.name)} <span class="star">${a.tier === 2 ? '★★' : '★'}</span>${a.lag ? '<small>⏩</small>' : ''}<small>${md(a.date)} 신호</small></div>
+        <div class="sg-s"><b class="lab">${STATE[a.state].label}</b> ${a.end ? `${md(a.endDate)} · ` : `${a.n}일째 · `}고점 대비 <b>${pctf(a.dd)}</b> · 신호가 대비 <b class="${a.ret > 0 ? 'up' : a.ret < 0 ? 'down' : ''}">${pctf(a.ret)}</b></div></div>`;
+        const live = act.filter((a) => !a.end), done = act.filter((a) => a.end);
+        return live.map(row).join('') + (done.length ? `<details class="eps fin"><summary>🔴 비상 탈출로 끝난 신호 ${done.length}</summary>${done.map(row).join('')}</details>` : ''); })()
         : '<p class="none">최근 신호 없음</p>'}</section>`;
     const first = $('lists').querySelector('.sec');
     if (first && first.querySelector('.dot.r')) first.insertAdjacentHTML('afterend', html); else $('lists').insertAdjacentHTML('afterbegin', html);
   }
 
-  // 최근 20거래일 신호의 그날 기준 상태: 유지 n일째 / 고점 대비 / ⚠️(-5%) / ❌ 정정(-7%)
+  // 최근 20거래일 신호의 그날 기준 상태
+  //  유지 / ⚠️ 조정(고점 -7%, 20일선 위) / 🟠 위기(종가 < 20일선, 비중 조정) / 🔴 비상(종가 < 60일선, 탈출 → 신호 끝)
   function active(G, d) {
     const t = G.days.indexOf(d);
     if (t < 0) return [];
     return G.sigs.filter((g) => g.d < t && t - g.d <= G.watch).map((g) => {
-      const n = Math.min(t - g.d, g.path.length);
-      let peak = g.close, corr = null;
-      for (let k = 0; k < n; k++) {
-        peak = Math.max(peak, g.path[k]);
-        if (g.path[k] <= peak * (1 - G.trail / 100)) { corr = k; break; }
-      }
-      const cur = n ? g.path[n - 1] : g.close, top = Math.max(g.close, ...g.path.slice(0, n));
-      const o = {...g, date: G.days[g.d], n, ret: (cur / g.close - 1) * 100, dd: (cur / top - 1) * 100};
-      o.warn = o.dd <= -G.warn;
-      if (corr !== null) Object.assign(o, {corr: true, corrDate: G.days[g.d + corr + 1], corrRet: (g.path[corr] / g.close - 1) * 100});
+      const n = Math.min(t - g.d, g.path.length), lv = g.lv || '';
+      let emerg = null;
+      for (let k = 0; k < n; k++) if (lv[k] === '2') { emerg = k; break; }
+      const upto = emerg !== null ? emerg + 1 : n;
+      const cur = upto ? g.path[upto - 1] : g.close, top = Math.max(g.close, ...g.path.slice(0, upto));
+      const o = {...g, date: G.days[g.d], n: upto, ret: (cur / g.close - 1) * 100, dd: (cur / top - 1) * 100};
+      if (emerg !== null) Object.assign(o, {state: 'emerg', end: true, endDate: G.days[g.d + emerg + 1]});
+      else if (lv[n - 1] === '1') o.state = 'crisis';
+      else if (o.dd <= -G.trail) o.state = 'corr';
+      else o.state = 'ok';
       return o;
-    }).sort((a, b) => (!!a.corr - !!b.corr) || (rank(a) - rank(b)) || (b.d - a.d));
+    }).sort((a, b) => (!!a.end - !!b.end) || (ST[a.state] - ST[b.state]) || (rank(a) - rank(b)) || (b.d - a.d));
   }
+
 
   function openSec(sec, open) {
     const h = sec.querySelector('.sec-h'), cards = sec.querySelector('.cards');

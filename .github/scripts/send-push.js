@@ -28,23 +28,23 @@ try {
 } catch (e) { /* 수렴 데이터 없으면 생략 */ }
 const md = `${+d.slice(5, 7)}/${+d.slice(8, 10)}`;
 const gcs = rows.filter((r) => r.gc).sort((a, b) => (RANK[a.mark] ?? 2) - (RANK[b.mark] ?? 2) || b.gc - a.gc || b.amount_eok - a.amount_eok).map(tag);
-// 오늘 ❌ 정정된 신호: 최근 신호 중 오늘 처음 고점 대비 -7%에 닿은 종목
-let corr = [];
+// 오늘 🟠 위기(20일선 이탈)·🔴 비상(60일선 이탈)에 처음 들어간 최근 신호
+let crisis = [], emerg = [];
 try {
   const G = JSON.parse(fs.readFileSync('docs/data/gcsig.json', 'utf8'));
   const t = G.days.indexOf(d);
-  corr = G.sigs.filter((g) => g.d < t && t - g.d <= G.watch).filter((g) => {
-    let peak = g.close;
-    for (let k = 0; k < t - g.d && k < g.path.length; k++) {
-      peak = Math.max(peak, g.path[k]);
-      if (g.path[k] <= peak * (1 - G.trail / 100)) return k === t - g.d - 1 && g.path[k] < g.close;   // 손실 정정만
-    }
-    return false;
-  }).map((g) => (MARKS[g.mark] || '') + g.name);
+  for (const g of G.sigs.filter((x) => x.d < t && t - x.d <= G.watch && x.lv)) {
+    const k = t - g.d - 1, lv = g.lv;
+    if (k < 0 || k >= lv.length || lv.slice(0, k).includes('2')) continue;   // 이미 비상으로 끝난 신호 제외
+    const nm = (MARKS[g.mark] || '') + g.name;
+    if (lv[k] === '2') emerg.push(nm);
+    else if (lv[k] === '1' && (k === 0 || lv[k - 1] === '0')) crisis.push(nm);
+  }
 } catch (e) { /* 신호 경로 없으면 생략 */ }
 const parts = [];
 if (gcs.length) parts.push(`새 신호 ${gcs.slice(0, 5).join(', ')}${gcs.length > 5 ? ' 외' : ''}`);
-if (corr.length) parts.push(`❌정정 ${corr.slice(0, 4).join(', ')}${corr.length > 4 ? ' 외' : ''}`);
+if (emerg.length) parts.push(`🔴비상(탈출) ${emerg.slice(0, 4).join(', ')}${emerg.length > 4 ? ' 외' : ''}`);
+if (crisis.length) parts.push(`🟠위기 ${crisis.slice(0, 4).join(', ')}${crisis.length > 4 ? ' 외' : ''}`);
 parts.push(`정배열 ${names('정배열')}`, `직전 ${names('정배열 직전', 3)}`, `직전(기타) ${day.n2}`);
 if (conv.length) parts.push(`수렴 시작 ${conv.slice(0, 3).join(', ')}`);
 const payload = JSON.stringify({ title: `가즈아!! · ${md} 정배열 일지`, body: parts.join(' · '), url: './', badge: 1, tag: `gazua-${d}` });

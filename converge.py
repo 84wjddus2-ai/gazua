@@ -85,7 +85,8 @@ def long_state(ma, i, c):
 
 GC1, GC2 = 1000, 2000   # 별표 거래대금(억): ★ 1,000억+ / ★★ 2,000억+
 HOT = 130               # 60일선 이격도(%) 이 이상이면 과열 🔥 (👑·🚀 대신)
-WARN, TRAIL = 5, 7      # 신호 뒤 고점 대비 -5% ⚠️ / -7% ❌ 정정
+TRAIL = 7               # 신호 뒤 고점 대비 -7% ⚠️ 조정 (상승추세 안의 조정)
+                        # 🟠 위기: 종가 < 20일선 (비중 조정) / 🔴 비상: 종가 < 60일선 (탈출, 신호 끝)
 WATCH = 20              # 신호 뒤 추적 거래일
 GC = "골든크로스"
 
@@ -135,21 +136,35 @@ def grade(p, i):
     return mark, (round(disp, 1) if disp else None), full, bool(crown)
 
 
-def follow(p, i, last):
-    """신호 뒤: 고점 대비 -7% 정정, 5일선이 20일선 위에 머문 기간(상승추세), 고점까지 수익률"""
+def level(p, k):
+    """그날 위치: 2 = 종가 < 60일선(🔴 비상), 1 = 종가 < 20일선(🟠 위기), 0 = 그 위"""
     ma, c = p["ma"], p["c"]
-    peak, corr = c[i], None
+    if ma[60][k] is not None and c[k] < ma[60][k]:
+        return 2
+    return 1 if ma[20][k] is not None and c[k] < ma[20][k] else 0
+
+
+def follow(p, i, last):
+    """신호 뒤 20거래일: ⚠️ 조정(고점 -7%)·🟠 위기(20일선 이탈)·🔴 비상(60일선 이탈) 첫날,
+    5일선이 20일선 위에 머문 기간(상승추세), 고점까지 수익률"""
+    ma, c = p["ma"], p["c"]
+    peak, corr, crisis, emerg = c[i], None, None, None
     for k in range(i + 1, min(i + WATCH, last) + 1):
         peak = max(peak, c[k])
-        if c[k] <= peak * (1 - TRAIL / 100):
+        if corr is None and c[k] <= peak * (1 - TRAIL / 100):
             corr = k
+        lv = level(p, k)
+        if crisis is None and lv >= 1:
+            crisis = k
+        if lv == 2:
+            emerg = k
             break
     k = i
     while k + 1 <= last and ma[5][k + 1] is not None and ma[5][k + 1] > ma[20][k + 1]:
         k += 1
     seg = c[i:k + 1]
     pk = max(seg)
-    return dict(corr=corr, trend_end=k, broke=k < last, peak=pct(c[i], pk), peak_days=seg.index(pk))
+    return dict(corr=corr, crisis=crisis, emerg=emerg, trend_end=k, broke=k < last, peak=pct(c[i], pk), peak_days=seg.index(pk))
 
 
 def patch_gcross(P, kdays, sectors, known):
@@ -217,16 +232,18 @@ def patch_gcross(P, kdays, sectors, known):
     for g in sigs:
         p, i = g["p"], g["i"]
         d0 = kpos[p["days"][i]]
-        path, prev = [], p["c"][i]
+        path, lv, prev, plv = [], "", p["c"][i], "0"
         for j in range(d0 + 1, min(d0 + WATCH, len(kdays) - 1) + 1):
             k = p["_idx"].get(kdays[j])
-            prev = p["c"][k] if k is not None else prev
+            if k is not None:
+                prev, plv = p["c"][k], str(level(p, k))
             path.append(int(prev))
+            lv += plv
         x = g["x"]
         recent.append(dict(code=g["code"], name=x["stockName"], market=x["market"],
                            sector=known.get(g["code"]) or sectors.get(g["code"], "-"),
-                           d=d0, tier=g["tier"], mark=g["mark"], lag=g["lag"], close=int(p["c"][i]), path=path))
-    (s.DATA / "gcsig.json").write_text(json.dumps(dict(days=[iso(d) for d in kdays], trail=TRAIL, warn=WARN, watch=WATCH,
+                           d=d0, tier=g["tier"], mark=g["mark"], lag=g["lag"], close=int(p["c"][i]), path=path, lv=lv))
+    (s.DATA / "gcsig.json").write_text(json.dumps(dict(days=[iso(d) for d in kdays], trail=TRAIL, watch=WATCH,
                                                        sigs=recent), ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     last = kdays[-1]
     em = {"rocket": "🚀", "crown": "👑", "hot": "🔥", None: ""}
@@ -246,7 +263,7 @@ def gc_analysis(sigs, kdays, end, sectors, known):
         f = follow(p, i, last)
         fwd = lambda n: pct(c[i], c[i + n]) if i + n <= last else None
         stop = f["trend_end"] + 1 if f["broke"] else last
-        corr = f["corr"]
+        corr, cri, emg = f["corr"], f["crisis"], f["emerg"]
         r20 = fwd(20)
         eps.append(dict(
             code=g["code"], name=x["stockName"], market=x["market"], sector=known.get(g["code"]) or sectors.get(g["code"], "-"),
@@ -258,6 +275,11 @@ def gc_analysis(sigs, kdays, end, sectors, known):
             corr_date=iso(days[corr]) if corr else None, corr_days=(corr - i) if corr else None,
             corr_ret=pct(c[i], c[corr]) if corr else None,
             strat=(pct(c[i], c[corr]) if corr else r20),
+            crisis_date=iso(days[cri]) if cri else None, crisis_days=(cri - i) if cri else None,
+            crisis_ret=pct(c[i], c[cri]) if cri else None,
+            emerg_date=iso(days[emg]) if emg else None, emerg_days=(emg - i) if emg else None,
+            emerg_ret=pct(c[i], c[emg]) if emg else None,
+            strat2=(pct(c[i], c[emg]) if emg else r20),
             r5=fwd(5), r10=fwd(10), r20=r20,
             now_ret=pct(c[i], c[last]), days_since=last - i))
 
@@ -282,6 +304,13 @@ def gc_analysis(sigs, kdays, end, sectors, known):
             corr_rate=round(len(cor) / len(fin) * 100, 1) if fin else None,
             corr_days_median=med([e["corr_days"] for e in cor]), corr_ret_avg=avg([e["corr_ret"] for e in cor]),
             corr_pos_rate=up([e["corr_ret"] for e in cor]),
+            crisis_rate=round(sum(1 for e in fin if e["crisis_date"]) / len(fin) * 100, 1) if fin else None,
+            crisis_days_median=med([e["crisis_days"] for e in fin if e["crisis_date"]]),
+            emerg_rate=round(sum(1 for e in fin if e["emerg_date"]) / len(fin) * 100, 1) if fin else None,
+            emerg_days_median=med([e["emerg_days"] for e in fin if e["emerg_date"]]),
+            emerg_ret_avg=avg([e["emerg_ret"] for e in fin if e["emerg_date"]]),
+            strat2_avg=avg([e["strat2"] for e in fin if e["strat2"] is not None]),
+            big_loss_strat2=sum(1 for e in fin if e["strat2"] is not None and e["strat2"] <= -15),
             keep_r20_avg=avg([e["r20"] for e in keep]), keep_r20_up=up([e["r20"] for e in keep]),
             strat_avg=avg([e["strat"] for e in fin if e["strat"] is not None]),
             big_loss_hold=sum(1 for e in es if e["r20"] is not None and e["r20"] <= -15),
@@ -307,7 +336,7 @@ def gc_analysis(sigs, kdays, end, sectors, known):
     (s.DATA / "gcross.json").write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print("별표 신호 이후", json.dumps(out["summary"], ensure_ascii=False))
     for k, v in out["groups"].items():
-        print(f"  {k}: n={v['total']} 고점 {v['max_gain_avg']}/{v['max_gain_median']} 20일 {v['r20_avg']} 정정 {v['corr_rate']}% 정정 시 {v['strat_avg']}")
+        print(f"  {k}: n={v['total']} 고점 {v['max_gain_avg']}/{v['max_gain_median']} 20일 {v['r20_avg']} 조정 {v['corr_rate']}% 위기 {v['crisis_rate']}% 비상 {v['emerg_rate']}% (그날 {v['emerg_ret_avg']}) 비상 탈출 시 {v['strat2_avg']}")
 
 
 def main():
