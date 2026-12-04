@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>가즈아!!</title>
+<meta name="description" content="거래대금 상위 100 종목 중 이평선 정배열 종목 강세일지">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/favicon-64.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="가즈아!!">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0C2340">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="hero">
+  <div class="brand"><img src="icons/icon.svg" alt="" width="44" height="44"><h1>가즈아!!</h1>
+    <button id="bell" class="bell" type="button">🔔 알림 켜기</button></div>
+  <p id="summary" class="summary">불러오는 중…</p>
+</header>
+<div id="pushbox" class="pushbox" hidden></div>
+<nav class="tabs" role="tablist">
+  <button class="tab on" data-v="journal" role="tab" aria-selected="true">일지</button>
+  <button class="tab" data-v="analysis" role="tab" aria-selected="false">전환 분석</button>
+</nav>
+<main class="app" id="v-journal">
+  <section class="stats">
+    <div class="stat"><span>검사 종목</span><b id="s-scan">-</b></div>
+    <div class="stat g"><span>완전 정배열</span><b id="s-al">-</b></div>
+    <div class="stat y"><span>정배열 직전</span><b id="s-near">-</b></div>
+    <div class="stat o"><span>직전(기타)</span><b id="s-near2">-</b></div>
+  </section>
+
+  <section class="card cal">
+    <div class="calhead">
+      <button id="prev" aria-label="이전 달">‹</button>
+      <select id="year" aria-label="연도"></select>
+      <select id="month" aria-label="월"></select>
+      <button id="next" aria-label="다음 달">›</button>
+    </div>
+    <div class="grid dow"><span>일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span></div>
+    <div id="days" class="grid"></div>
+    <p class="legend"><i class="chip g">n</i> 정배열 <i class="chip r">★n</i> 골든크로스 <i class="chip k">🚀n</i> 로켓</p>
+  </section>
+
+  <h2 id="dayTitle" class="daytitle"></h2>
+  <div id="lists"></div>
+
+  <section class="card">
+    <h3>날짜별 기록</h3>
+    <div id="chart" class="chart"></div>
+  </section>
+
+  <footer class="foot">
+    <p><b>기준</b> 코스피+코스닥 거래대금 상위 100 (ETF·ETN·스팩 제외, 우선주 포함), 종가 기준 5·20·60·100·200일 단순이동평균.</p>
+    <p><span class="dot g"></span>정배열: 종가 &gt; 5 &gt; 20 &gt; 60 &gt; 100 &gt; 200일선 · <span class="dot y"></span>정배열 직전: 200일선만 아직 위 · <span class="dot o"></span>정배열 직전(기타): 종가 &gt; 5일선, 200일선은 맨 아래 제자리, 5·20·60·100일선 중 1~2개만 자리가 어긋남(카드에 ‘60일선 아래’, ‘5·20일선 아래’처럼 표시). 5·20일선이 위에 남은 경우(꺾이는 눌림)는 제외 · <span class="dot s"></span>단기 정배열: 신규상장이라 장기선 없음 · <b>추세 시작</b>: 정배열이 10거래일 안에 완성되고 20·60일선 우상향.</p>
+    <p>2026년 11월 기록은 과거 일봉으로 채웠고, 거래대금은 (시가+고가+저가+종가)/4 × 거래량으로 추정한 값입니다(카드에 ‘추정’ 표시).</p>
+    <p><b>상위100 밖</b> 표시: 그날은 거래대금 상위 100이 아니었지만, 상위 100에서 직전·정배열로 잡힌 종목의 끊김 없는 직전 구간(앞뒤)과 정배열 도달일이라 함께 기록한 것입니다. ‘눌림(종가&lt;5일선)’은 직전(기타) 구간 중 종가만 하루 5일선 아래로 내려온 날입니다.</p>
+    <p><b>보는 법</b>: 구분 제목을 누르면 종목 상세가 펼쳐지고, 종목 이름을 누르면 그 종목 상세로 바로 갑니다. 점선 테두리는 상위100 밖 추적 종목, 작은 ‘추세’는 추세 시작입니다.</p>
+    <p><b class="gc-note">★ 5·20일선 골든크로스</b>: 그날 5일선이 20일선을 아래에서 위로 뚫었고, 캔들 몸통(시가·종가 중 낮은 값)이 5일선·20일선 위에 있는 종목 중 거래대금 1,000억 이상은 ★, 2,000억 이상은 ★★. 그중 <b>진짜 골든크로스</b>(20일선이 5거래일 전보다 높고, 거래량 5일 평균이 거래량 20일 평균보다 크고, 20일선이 60일선 위)는 👑, 그중 200일선이 20일선 아래에 있으면 🚀도 붙입니다. 맨 위 그룹에 모두 모으고, 다른 그룹에 있는 종목에도 별을 붙입니다. 과거 날짜 거래대금은 추정값입니다.</p>
+    <p class="warn">기술적 분류일 뿐 매수 추천이 아닙니다.</p>
+    <p class="ver">앱 버전 2026-12-04 06:33</p>
+  </footer>
+</main>
+<main class="app" id="v-analysis" hidden>
+  <p id="an-asof" class="an-asof"></p>
+  <section class="card an" id="an-near"></section>
+  <section class="card an" id="an-near2"></section>
+  <section class="card an" id="an-short"></section>
+  <section class="card an" id="an-gc"></section>
+  <section class="card an" id="an-conv"></section>
+  <section class="card an" id="an-hold"></section>
+  <section class="card an" id="an-big"></section>
+  <footer class="foot">
+    <p><b>방법</b> 일지에 ‘정배열 직전’·‘정배열 직전(기타)’·‘단기 정배열’로 처음 기록된 날을 출발점으로, 그 뒤 매일의 이평선 상태를 일봉 전체로 추적했습니다(거래대금 상위 100에서 빠진 날도 포함).</p>
+    <p><b>출발일</b>은 그 상태가 끊김 없이 시작된 날입니다. 거래대금 상위 100에 처음 기록된 날이 더 늦으면 ‘상위100 첫 기록’으로 따로 표시합니다.</p>
+    <p><span class="dot g"></span>정배열 도달: 종가 &gt; 5 &gt; 20 &gt; 60 &gt; 100 &gt; 200일선 · <span class="dot b"></span>하락: (정배열 직전) 정배열 전에 5일선이 20일선 아래로, (직전(기타)) 어긋난 선이 3개 이상이 되거나 200일선 이탈(대개 종가가 60일선 아래) · <span class="dot n"></span>진행 중: 아직 둘 다 아님.</p>
+    <p>도달률 = 도달 ÷ (도달 + 하락). 기간은 거래일, 수익률은 출발일 종가 대비. 결과가 난 뒤 다시 기록되면 새 사례로 셉니다. 2025년 1월~2026년 11월 기록은 과거 일봉으로 채운 것이고(거래대금 추정), 지금 상장된 종목만 대상입니다.</p>
+    <p><b>정배열 유지</b>: 정배열(종가 포함)이 된 날부터 이평선 배열 5 &gt; 20 &gt; 60 &gt; 100 &gt; 200일선이 깨지기 전날까지의 거래일 수. 일지에 정배열로 기록된 날이 있는 구간만 셉니다. 수익률은 진입일 종가 → 배열이 깨진 날 종가, 최고는 구간 중 최고 종가 기준. ‘1,000억+’는 구간 중 일지 거래대금이 1,000억 이상이던 날이 있는 경우입니다.</p>
+    <p><b>★ 골든크로스 이후</b>: 별표 조건(5·20 골든크로스 + 캔들 몸통이 5·20일선 위 + 거래대금 1,000억+ ★, 2,000억+ ★★)을 맞춘 날부터 5일선이 20일선 위에 머문 거래일 수가 ‘유지’, 5일선이 다시 20일선 아래로 내려온 날이 ‘깨짐’입니다. 수익률은 골든크로스 날 종가 기준, ‘깨질 때’는 깨진 날 종가 기준입니다.</p>
+    <p><b>VWMA·이평선 수렴</b>: VWMA20(20일 거래량 가중 이동평균)과 5·20·60일선의 최고·최저 차이가 종가의 3% 이하로 처음 좁혀진 날(직전 20거래일 안에 10% 이상 벌어져 있었고, 최근 20거래일 안에 거래대금 상위 100에 든 종목). 그 뒤 20거래일 안에 먼저 나온 쪽: <span class="dot g"></span>상방 이탈 = 종가가 선 묶음 위 + 5 &gt; 20 &gt; 60일선, <span class="dot b"></span>하방 이탈 = 종가가 선 묶음 아래 + 5 &lt; 20 &lt; 60일선.</p>
+    <p class="warn">과거 통계이며, 기술적 분류일 뿐 매수 추천이 아닙니다.</p>
+  </footer>
+</main>
+<script src="app.js"></script>
+<script src="analysis.js"></script>
+<script src="push.js"></script>
+</body>
+</html>

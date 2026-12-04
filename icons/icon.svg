@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 140 140">
+<rect width="140" height="140" fill="#0C2340"/>
+<g fill="none" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+<polyline points="20,92 70,62 120,18" stroke="#E24B4A"/>
+<polyline points="20,95 70,70 120,32" stroke="#EF9F27"/>
+<polyline points="20,98 70,78 120,46" stroke="#F2C230"/>
+<polyline points="20,101 70,86 120,60" stroke="#1D9E75"/>
+<polyline points="20,104 70,94 120,74" stroke="#378ADD"/>
+</g>
+<text x="70" y="128" text-anchor="middle" font-family="Noto Sans CJK KR" font-weight="900" font-size="21" fill="#F2C230">가즈아!!</text>
+</svg>
