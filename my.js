@@ -62,6 +62,28 @@
     return {peak, stop, by: byPeak > byBuy ? '고점' : '매수가', gap: (stop / o.c - 1) * 100, hit: o.c <= stop, m20: o.ma[20]};
   }
 
+  // 📍 20일선 재돌파: 최근 60일 종가로 20일선을 다시 계산해, 살짝(−3% 안) 깼다가 다시 올라섰는지 본다
+  const RC = {rocket: [49, 47, '🚀 로켓'], quiet: [48, 50, '🌱 조용한 상승']}, RC_ALL = [44, 54, '★ 신호 전체'];
+  function reclaim(o) {
+    const cl = o.cl || [], n = cl.length;
+    const m20 = cl.map((_, i) => { if (i < 19) return null; const w = cl.slice(i - 19, i + 1); return w.includes(null) ? null : w.reduce((a, b) => a + b, 0) / 20; });
+    // 맨 끝에서 거슬러: 마지막으로 20일선 아래였던 구간을 찾고, 그 구간이 −3% 안쪽이었는지
+    let i = n - 1, state = null;
+    if (m20[i] == null) return null;
+    if (cl[i] < m20[i] * 0.97) return {state: 'deep'};
+    if (cl[i] < m20[i]) state = 'below';
+    else {
+      let j = i; while (j > 0 && m20[j] != null && cl[j] >= m20[j]) j--;
+      if (j <= 0 || m20[j] == null || i - j > 10) return null;            // 최근 10일 안에 이탈이 없었으면 해당 없음
+      let k = j, deep = false; while (k > 0 && m20[k] != null && cl[k] < m20[k]) { if (cl[k] < m20[k] * 0.97) deep = true; k--; }
+      if (deep) return null;
+      state = 'reclaim';
+      const before = Math.max(...cl.slice(Math.max(0, k - 20), k + 1).filter((x) => x != null));   // 이탈 전 고점
+      return {state, days: i - j - 1, stop: m20[i] * 0.97, line: m20[i], peak: before, done: cl[i] > before};
+    }
+    return {state, stop: m20[i] * 0.97, line: m20[i]};
+  }
+
   function briefing(h, o, T) {
     const g = G(), pctf = g.pctf;
     const pnl = (o.c / h.buyPrice - 1) * 100;
@@ -91,6 +113,16 @@
     else if (g20 != null && g20 < 3) add.push(`20일선까지 ${g20.toFixed(1)}% — 이탈에 주의하세요.`);
     if (st && st[2] === 'H') add.push(`과열(이격도 130%+) — ${pnl > 0 ? '일부 이익 실현을 고려할 만합니다.' : '되돌림이 클 수 있습니다.'}`);
     if (o.fh != null && o.fh > -3 && pnl > 0) add.push('52주 고점 근처라 새 고점 돌파 여부가 관건입니다.');
+    const rc = reclaim(o), won0 = (x) => `${Math.round(x).toLocaleString('ko-KR')}원`;
+    if (rc && rc.state !== 'deep') {
+      const [w, f, src] = (o.sig && RC[o.sig.mark]) || RC_ALL;
+      if (rc.state === 'reclaim') {
+        add.unshift(`<b class="rcl">📍 ${rc.days ? `20일선 재돌파 ${rc.days + 1}일째` : '오늘 20일선 재돌파'}</b> — 과거 ${src} 기준 20거래일 안 직전 고점 회복 ${w}% · 20일선 −3% 붕괴 ${f}%. ${rc.done ? '직전 고점을 이미 넘었습니다.' : `직전 고점 ${won0(rc.peak)} 회복이 관건이고, 결과는 보통 2~4거래일 안에 갈립니다.`} 손절선(20일선 −3%) ${won0(rc.stop)}.`);
+        if (!rc.done && tone === 'bad') tone = 'ok';
+      } else {
+        add.unshift(`<b class="rcl">📍 20일선 살짝 이탈 중</b> — 20일선(${won0(rc.line)}) 위로 다시 올라서면 재돌파(과거 ${src} 기준 고점 회복 ${w}%), ${won0(rc.stop)}(−3%) 아래로 빠지면 붕괴로 봅니다.`);
+      }
+    }
     return {pnl, lines, view, tone, add};
   }
 
