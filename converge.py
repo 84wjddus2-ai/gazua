@@ -61,6 +61,7 @@ def prepare(chart):
     c = [chart[d]["c"] for d in days]
     v = [chart[d]["v"] for d in days]
     o = [chart[d]["o"] for d in days]
+    h = [chart[d]["h"] for d in days]
     ma = {n: roll(c, n) for n in s.MA_LIST}
     cv, vv = roll([a * b for a, b in zip(c, v)], 20), roll(v, 20)
     ma["vwma"] = [a / b if a is not None and b else None for a, b in zip(cv, vv)]
@@ -69,7 +70,7 @@ def prepare(chart):
         ls = [ma[k][i] for k in LINES]
         spread.append(None if None in ls else (max(ls) - min(ls)) / c[i] * 100)
     amt = [(chart[d]["o"] + chart[d]["h"] + chart[d]["l"] + chart[d]["c"]) / 4 * chart[d]["v"] for d in days]
-    return dict(days=days, c=c, o=o, v=v, ma=ma, spread=spread, amt=amt)
+    return dict(days=days, c=c, o=o, h=h, v=v, ma=ma, spread=spread, amt=amt)
 
 
 def long_state(ma, i, c):
@@ -91,6 +92,7 @@ STOP, DROP = 7, 10      # 🔴 비상(탈출, 신호 끝): 신호가 대비 -7% 
 WATCH = 20              # 신호 뒤 추적 거래일
 GC = "골든크로스"
 QUIET = "조용한 상승"
+DIA = "다이아몬드"      # 💎: 이평선이 낮은 가격에 수렴 + 정배열 + 거래량 10배 + 윗꼬리 장대양봉
 QLO = 10                # 🌱 조용한 상승: 거래대금 10억~1,000억 + 🚀 조건(정배열 + 진짜 골든크로스 + 과열 아님)
 
 
@@ -154,6 +156,41 @@ def find_quiet(P, kdays):
     return out
 
 
+def is_diamond(p, i):
+    """💎 전날 5·20·60·100·200일선이 종가의 10% 안에 몰려 있고(바닥권 수렴), 그날 이평선 정배열,
+    거래량이 직전 20일 평균의 10배 이상, 양봉 몸통이 시가 대비 5% 이상, 윗꼬리가 몸통의 20% 이상, 거래대금 10억 이상"""
+    ma, c, o, h, v = p["ma"], p["c"], p["o"], p["h"], p["v"]
+    if i < 21:
+        return False
+    m = [ma[n][i] for n in s.MA_LIST]
+    mp = [ma[n][i - 1] for n in s.MA_LIST]
+    if None in m or None in mp or (max(mp) - min(mp)) / c[i - 1] * 100 > 10:
+        return False
+    if not (m[0] > m[1] > m[2] > m[3] > m[4]):
+        return False
+    prev = v[i - 20:i]
+    if min(prev) <= 0 or v[i] < 10 * sum(prev) / 20:
+        return False
+    body = c[i] - o[i]
+    if body <= 0 or body / o[i] * 100 < 5 or h[i] - c[i] < 0.2 * body:
+        return False
+    return p["amt"][i] >= 10e8
+
+
+def find_diamond(P, kdays):
+    kset, last = set(kdays), kdays[-1]
+    out = []
+    for code, (x, p) in P.items():
+        for i, d in enumerate(p["days"]):
+            if d > last:
+                break
+            if d in kset and is_diamond(p, i):
+                v = p["v"]
+                out.append(dict(code=code, x=x, p=p, i=i, amt=p["amt"][i] / 1e8, lag=0, tier=0, mark="diamond",
+                                vx=round(v[i] / (sum(v[i - 20:i]) / 20), 1)))
+    return out
+
+
 def grade(p, i):
     """🚀 로켓: 진짜 골든크로스 + 정배열 + 과열 아님 / 👑 왕관: 진짜 골든크로스(정배열 아님) / 🔥 과열: 60일선 이격도 130%+
     진짜 골든크로스 = 20일선이 5거래일 전보다 높음 + 거래량 5일 평균 > 20일 평균 + 20일선 > 60일선"""
@@ -202,6 +239,10 @@ def patch_gcross(P, kdays, sectors, known):
     analysis.py 의 publish() 다음에 돌아야 한다(매일 순서: screener → analysis → converge)."""
     sigs = find_signals(P, kdays)
     quiet = find_quiet(P, kdays)
+    dia = find_diamond(P, kdays)
+    dby_month, dm_count = {}, {}
+    for g in dia:
+        dby_month.setdefault(g["p"]["days"][g["i"]][:6], []).append(g)
     qby_month, qt_count = {}, {}
     for g in quiet:
         qby_month.setdefault(g["p"]["days"][g["i"]][:6], []).append(g)
@@ -214,9 +255,9 @@ def patch_gcross(P, kdays, sectors, known):
     for ym in sorted({d[:6] for d in kdays}):
         f = jd / f"{ym[:4]}-{ym[4:]}.json"
         rows = json.loads(f.read_text(encoding="utf-8"))["rows"] if f.exists() else []
-        rows = [r for r in rows if r["status"] not in (GC, QUIET)]
+        rows = [r for r in rows if r["status"] not in (GC, QUIET, DIA)]
         for r in rows:
-            for k in ("gc", "crown", "rocket", "mark", "gclag", "disp", "quiet", "qlag"):
+            for k in ("gc", "crown", "rocket", "mark", "gclag", "disp", "quiet", "qlag", "dia", "vx"):
                 r.pop(k, None)
         by = {}
         for r in rows:
@@ -267,17 +308,36 @@ def patch_gcross(P, kdays, sectors, known):
                 v = p["ma"][n][i]
                 row[f"ma{n}"] = round(v) if v is not None else None
             rows.append(row)
+        for g in dby_month.get(ym, []):
+            x, p, i = g["x"], g["p"], g["i"]
+            D = iso(p["days"][i])
+            g["disp"], g["full"], g["crown"] = grade(p, i)[1:]
+            dm_count[D] = dm_count.get(D, 0) + 1
+            have = by.get((D, g["code"]))
+            if have:
+                for r in have:
+                    r.update(dia=1, vx=g["vx"])
+                continue
+            row = dict(date=D, name=x["stockName"], code=g["code"], market=x["market"],
+                       sector=known.get(g["code"]) or sectors.get(g["code"], "-"), status=DIA, rank=None,
+                       amount_eok=round(g["amt"]), amount_date=D, amount_estimated=True,
+                       volume=int(p["v"][i]), volume_date=D, close=int(p["c"][i]), price_date=D, trend_start=False,
+                       dia=1, vx=g["vx"])
+            for n in s.MA_LIST:
+                v = p["ma"][n][i]
+                row[f"ma{n}"] = round(v) if v is not None else None
+            rows.append(row)
         f.write_text(json.dumps({"rows": rows}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    sigs = [g for g in sigs if "tier" in g] + quiet
+    sigs = [g for g in sigs if "tier" in g] + quiet + dia
 
     dp = s.DATA / "days.json"
     days = json.loads(dp.read_text(encoding="utf-8"))["rows"]
     have_days = {x["d"] for x in days}
     for x in days:
-        x["gc"], x["rk"], x["qt"] = gc_count.get(x["d"], 0), rk_count.get(x["d"], 0), qt_count.get(x["d"], 0)
-    for D in sorted((set(gc_count) | set(qt_count)) - have_days):
+        x["gc"], x["rk"], x["qt"], x["dm"] = gc_count.get(x["d"], 0), rk_count.get(x["d"], 0), qt_count.get(x["d"], 0), dm_count.get(x["d"], 0)
+    for D in sorted((set(gc_count) | set(qt_count) | set(dm_count)) - have_days):
         days.append(dict(d=D, scanned=None, al=0, nr=0, n2=0, sh=0, t=0, names=[], gc=gc_count.get(D, 0),
-                         rk=rk_count.get(D, 0), qt=qt_count.get(D, 0)))
+                         rk=rk_count.get(D, 0), qt=qt_count.get(D, 0), dm=dm_count.get(D, 0)))
     days.sort(key=lambda x: x["d"])
     dp.write_text(json.dumps({"rows": days}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
@@ -313,7 +373,7 @@ def patch_gcross(P, kdays, sectors, known):
     if old.exists():
         old.unlink()
     last = kdays[-1]
-    em = {"rocket": "🚀", "crown": "👑", "hot": "🔥", None: ""}
+    em = {"rocket": "🚀", "crown": "👑", "hot": "🔥", "diamond": "💎", None: ""}
     print(f"별표 신호 {len(sigs)}건 · {iso(last)}:",
           ", ".join(f"{em.get(g['mark'], '🌱')}{g['x']['stockName']}{'★★' if g['tier'] == 2 else '★' if g['tier'] else ''}{'⏩' if g['lag'] else ''}"
                     for g in sigs if g["p"]["days"][g["i"]] == last) or "없음")
@@ -509,8 +569,10 @@ def gc_analysis(sigs, kdays, end, sectors, known):
                 "21~40일": (21, 40), "41일+": (41, 10 ** 6)}.items()})
 
     qeps = [e for e in eps if e["mark"] == "quiet"]
-    eps = [e for e in eps if e["mark"] != "quiet"]
+    deps = [e for e in eps if e["mark"] == "diamond"]
+    eps = [e for e in eps if e["mark"] not in ("quiet", "diamond")]
     groups = {
+        "💎 다이아몬드 (수렴 + 정배열 + 거래량 10배 + 윗꼬리 장대양봉)": deps,
         "🌱 조용한 상승 (거래대금 10억~1,000억 + 🚀 조건)": qeps,
         "🚀 로켓 (정배열 + 진짜 골든크로스)": [e for e in eps if e["mark"] == "rocket"],
         "👑 왕관 (진짜 골든크로스, 정배열 아님)": [e for e in eps if e["mark"] == "crown"],
@@ -524,7 +586,8 @@ def gc_analysis(sigs, kdays, end, sectors, known):
     active = [e for e in eps if e["days_since"] <= WATCH]
     out = dict(asof=iso(end), start=iso(kdays[0]), trail=TRAIL, watch=WATCH,
                summary=summ(eps), groups={k: summ(v) for k, v in groups.items()},
-               ongoing=sorted(active, key=lambda e: e["start"], reverse=True), episodes=eps)   # 🌱 목록은 통계만
+               ongoing=sorted(active, key=lambda e: e["start"], reverse=True), episodes=eps,   # 🌱 목록은 통계만
+               diamonds=sorted(deps, key=lambda e: e["start"], reverse=True))
     (s.DATA / "gcross.json").write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print("별표 신호 이후", json.dumps(out["summary"], ensure_ascii=False))
     for k, v in out["groups"].items():

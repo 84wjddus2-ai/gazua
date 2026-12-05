@@ -15,7 +15,7 @@ const days = JSON.parse(fs.readFileSync('docs/data/days.json', 'utf8')).rows;
 const day = days[days.length - 1];
 const d = day.d;
 const rows = JSON.parse(fs.readFileSync(`docs/data/j/${d.slice(0, 7)}.json`, 'utf8')).rows.filter((r) => r.date === d);
-const MARKS = {rocket: '🚀', crown: '👑', hot: '🔥'}, RANK = {rocket: 0, crown: 1, hot: 3};
+const MARKS = {rocket: '🚀', crown: '👑', hot: '🔥', quiet: '🌱', diamond: '💎'}, RANK = {rocket: 0, crown: 1, hot: 3};
 const tag = (r) => (MARKS[r.mark] || '') + r.name + (r.gc === 2 ? '★★' : r.gc === 1 ? '★' : '') + (r.gclag ? '⏩' : '');
 const names = (st, n = 4) => {
   const rs = rows.filter((r) => r.status === st).sort((a, b) => (!!a.tracked - !!b.tracked) || b.amount_eok - a.amount_eok);
@@ -49,6 +49,8 @@ try {
 const parts = [];
 if (gcs.length) parts.push(`새 신호 ${gcs.slice(0, 5).join(', ')}${gcs.length > 5 ? ' 외' : ''}`);
 const qts = rows.filter((r) => r.quiet).sort((a, b) => b.amount_eok - a.amount_eok).map((r) => '🌱' + r.name);
+const dms = rows.filter((r) => r.dia).sort((a, b) => b.amount_eok - a.amount_eok).map((r) => '💎' + r.name);
+if (dms.length) parts.push(`다이아몬드 ${dms.slice(0, 4).join(', ')}${dms.length > 4 ? ' 외' : ''}`);
 if (qts.length) parts.push(`조용한 상승 ${qts.slice(0, 4).join(', ')}${qts.length > 4 ? ' 외' : ''}`);
 if (emerg.length) parts.push(`🔴비상(탈출) ${emerg.slice(0, 4).join(', ')}${emerg.length > 4 ? ' 외' : ''}`);
 if (crisis.length) parts.push(`🟠위기 ${crisis.slice(0, 4).join(', ')}${crisis.length > 4 ? ' 외' : ''}`);
