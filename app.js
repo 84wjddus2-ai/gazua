@@ -2,7 +2,7 @@
   const $ = (id) => document.getElementById(id);
   const N2 = '정배열 직전(기타)', GC = '골든크로스', QUIET = '조용한 상승';
   const stars = (r) => (r.gc === 2 ? '★★' : r.gc === 1 ? '★' : '');
-  const MARK = {rocket: '🚀', crown: '👑', hot: '🔥', quiet: '🌱'}, RANK = {rocket: 0, crown: 1, hot: 3};
+  const MARK = {rocket: '🚀', crown: '👑', hot: '🔥', quiet: '🌱', diamond: '💎'}, RANK = {rocket: 0, crown: 1, hot: 3};
   const mk = (r) => MARK[r.mark] || '';
   const rank = (r) => (r.mark in RANK ? RANK[r.mark] : 2);
   const STATE = {ok: {label: '유지'}, corr: {label: '⚠️ 조정'}, crisis: {label: '🟠 위기'}, emerg: {label: '🔴 비상'}, reclaim: {label: '📍 재돌파'}};
@@ -64,7 +64,7 @@
   }
 
   // ── 종목 이름표(칩) ──
-  const chip = (r, extra = '') => `<button class="nchip${r.tracked ? ' out' : ''}" data-code="${esc(r.code)}">${r.gc ? `<span class="cm">${mk(r)}</span>` : r.quiet ? '<span class="cm">🌱</span>' : ''}${esc(r.name)}${r.gc ? `<i class="star">${stars(r)}</i>` : ''}${r.gclag || r.qlag ? '<small>⏩</small>' : ''}${extra}</button>`;
+  const chip = (r, extra = '') => `<button class="nchip${r.tracked ? ' out' : ''}" data-code="${esc(r.code)}">${r.gc ? `<span class="cm">${mk(r)}</span>` : r.quiet ? '<span class="cm">🌱</span>' : ''}${esc(r.name)}${r.dia ? '<span class="cm">💎</span>' : ''}${r.gc ? `<i class="star">${stars(r)}</i>` : ''}${r.gclag || r.qlag ? '<small>⏩</small>' : ''}${extra}</button>`;
   const chips = (rs, extra) => (rs.length ? `<div class="nlist">${rs.map((r) => chip(r, extra ? extra(r) : '')).join('')}</div>` : '<p class="none">없음</p>');
 
   async function lists(d) {
@@ -77,6 +77,7 @@
     const byAmt = (a, b) => (!!a.tracked - !!b.tracked) || b.amount_eok - a.amount_eok;
     const gcs = rows.filter((r) => r.gc).sort((a, b) => (rank(a) - rank(b)) || (b.gc - a.gc) || byAmt(a, b));
     const qts = rows.filter((r) => r.quiet).sort(byAmt);
+    const dms = rows.filter((r) => r.dia).sort(byAmt);
     const groups = [['정배열', '완전 정배열', 'g'], ['정배열 직전', '정배열 직전 (200일선만 위)', 'y'], [N2, '정배열 직전 (다른 선 1~2개 어긋남)', 'o'], ['단기 정배열', '단기 정배열 (신규상장)', 's']];
     $('lists').innerHTML = `
       <section class="box">
@@ -85,6 +86,7 @@
         ${chips(gcs)}
         <div class="sub-h"><span class="dot q"></span>🌱 조용한 상승 <span class="cnt">${qts.length}</span><span class="hint">거래대금 10억~1,000억</span></div>
         ${chips(qts)}
+        ${dms.length ? `<div class="sub-h"><span class="dot d"></span>💎 다이아몬드 <span class="cnt">${dms.length}</span><span class="hint">거래량 10배 · 윗꼬리 장대양봉</span></div>${chips(dms, (r) => `<small>${r.vx}배</small>`)}` : ''}
       </section>
       <section class="box" id="actbox"><h3 class="box-h">진행 중인 신호</h3><p class="none">불러오는 중…</p></section>
       <section class="box">
@@ -212,7 +214,7 @@
         <dt>단기 추세</dt><dd>${e.trend}</dd>
         <dt>위치</dt><dd>${e.posi}</dd>
         <dt>최근 흐름</dt><dd>${e.flow}</dd>
-        ${o.sig ? `<dt>최근 신호</dt><dd>${md(o.sig.d)} ${o.sig.mark === 'quiet' ? '🌱 조용한 상승' : `${MARK[o.sig.mark] || ''}★ 골든크로스`}${o.sig.lag ? ` (⏩ GC ${o.sig.lag}일째)` : ''}${sig ? ` → 지금 <b>${STATE[sig.state].label}</b> · 신호가 대비 ${pctf(sig.ret)} · 고점 대비 ${pctf(sig.dd)}${sig.end ? '' : ` · 다음 장중 <b>🔴 ${fmt(Math.ceil(sig.stop))}원</b> 이하면 비상`}` : o.sig.d === o.d ? ' — 오늘 새로 뜬 신호' : ' (추적 기간 20거래일 지남)'}</dd>` : ''}
+        ${o.sig ? `<dt>최근 신호</dt><dd>${md(o.sig.d)} ${o.sig.mark === 'quiet' ? '🌱 조용한 상승' : o.sig.mark === 'diamond' ? '💎 다이아몬드' : `${MARK[o.sig.mark] || ''}★ 골든크로스`}${o.sig.lag ? ` (⏩ GC ${o.sig.lag}일째)` : ''}${sig ? ` → 지금 <b>${STATE[sig.state].label}</b> · 신호가 대비 ${pctf(sig.ret)} · 고점 대비 ${pctf(sig.dd)}${sig.end ? '' : ` · 다음 장중 <b>🔴 ${fmt(Math.ceil(sig.stop))}원</b> 이하면 비상`}` : o.sig.d === o.d ? ' — 오늘 새로 뜬 신호' : ' (추적 기간 20거래일 지남)'}</dd>` : ''}
       </dl>
       ${track({close: o.c, ...Object.fromEntries(Object.entries(o.ma).map(([k, v]) => [`ma${k}`, v]))})}
       ${r && r.date !== o.d ? `<details class="grp"><summary>${md(r.date)} 기록 보기</summary>${cardHtml(r)}</details>` : ''}
@@ -221,7 +223,7 @@
   function cardHtml(r) {
     const dd = (x) => (x && x !== r.date ? `<em> ${md(x)}</em>` : '');
     return `<article class="stock">
-      <div class="st-top"><div>${r.mark === 'rocket' ? '<span class="badge rkt">🚀 로켓</span>' : r.mark === 'crown' ? '<span class="badge crw">👑 진짜 골든크로스</span>' : r.mark === 'hot' ? `<span class="badge hot">🔥 과열 · 이격도 ${r.disp}%</span>` : ''}${r.gc ? `<span class="badge gcb">${stars(r)} 골든크로스${r.gclag ? ` · ⏩ GC ${r.gclag}일째` : ''}</span>` : ''}${r.quiet ? `<span class="badge qt">🌱 조용한 상승${r.qlag ? ` · ⏩ GC ${r.qlag}일째` : ''}</span>` : ''}<span class="badge st">${esc(r.status)}</span>${r.status === N2 && r.lag ? `<span class="badge lag">${esc(r.lag)}</span>` : ''}${r.tracked ? '<span class="badge out">상위100 밖</span>' : ''}</div>
+      <div class="st-top"><div>${r.mark === 'rocket' ? '<span class="badge rkt">🚀 로켓</span>' : r.mark === 'crown' ? '<span class="badge crw">👑 진짜 골든크로스</span>' : r.mark === 'hot' ? `<span class="badge hot">🔥 과열 · 이격도 ${r.disp}%</span>` : ''}${r.gc ? `<span class="badge gcb">${stars(r)} 골든크로스${r.gclag ? ` · ⏩ GC ${r.gclag}일째` : ''}</span>` : ''}${r.quiet ? `<span class="badge qt">🌱 조용한 상승${r.qlag ? ` · ⏩ GC ${r.qlag}일째` : ''}</span>` : ''}${r.dia ? `<span class="badge dia">💎 다이아몬드 · 거래량 ${r.vx}배</span>` : ''}<span class="badge st">${esc(r.status)}</span>${r.status === N2 && r.lag ? `<span class="badge lag">${esc(r.lag)}</span>` : ''}${r.tracked ? '<span class="badge out">상위100 밖</span>' : ''}</div>
       <span class="st-meta">${r.rank ? `${r.rank}위` : ''}</span></div>
       <div class="nums">
         <div><span>거래대금</span><b>${fmt(r.amount_eok)}억</b>${r.amount_estimated ? '<em> 추정</em>' : ''}${dd(r.amount_date)}</div>
@@ -237,7 +239,7 @@
     if (my && window.GZmy) { closeSheet(); window.GZmy.show(my.dataset.my); }
   });
   // 내 종목(my.js)이 쓰는 도구
-  window.GZ = {nowData, sigData, active, explain, openStock, closeSheet, md, fmt, pctf, esc, ud, STATE, MARK};
+  window.GZ = {select, nowData, sigData, active, explain, openStock, closeSheet, md, fmt, pctf, esc, ud, STATE, MARK};
   addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
   $('lists').addEventListener('click', (e) => { const b = e.target.closest('[data-code]'); if (b) openStock(b.dataset.code); });
 
