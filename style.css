@@ -325,3 +325,7 @@ body.noscroll{overflow:hidden}
 .guard b{font-size:17px;font-variant-numeric:tabular-nums}
 .guard em{display:block;font-style:normal;font-size:11px;color:var(--mute)}
 .tip{font-size:12.5px;background:var(--soft);border-radius:10px;padding:10px 12px;margin:10px 0 0;line-height:1.5}
+button.sig.st-reclaim .pill{background:#e3eefc;color:#1d4fa0}
+@media (prefers-color-scheme:dark){button.sig.st-reclaim .pill{background:#1d2c44;color:#8fb4e8}}
+button.sig .rcl{color:#1d4fa0;font-weight:600}
+@media (prefers-color-scheme:dark){button.sig .rcl{color:#8fb4e8}}
