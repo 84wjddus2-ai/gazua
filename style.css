@@ -329,3 +329,5 @@ button.sig.st-reclaim .pill{background:#e3eefc;color:#1d4fa0}
 @media (prefers-color-scheme:dark){button.sig.st-reclaim .pill{background:#1d2c44;color:#8fb4e8}}
 button.sig .rcl{color:#1d4fa0;font-weight:600}
 @media (prefers-color-scheme:dark){button.sig .rcl{color:#8fb4e8}}
+.brief .rcl{color:#1d4fa0}
+@media (prefers-color-scheme:dark){.brief .rcl{color:#8fb4e8}}
