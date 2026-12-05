@@ -5,8 +5,8 @@
   const MARK = {rocket: '🚀', crown: '👑', hot: '🔥', quiet: '🌱'}, RANK = {rocket: 0, crown: 1, hot: 3};
   const mk = (r) => MARK[r.mark] || '';
   const rank = (r) => (r.mark in RANK ? RANK[r.mark] : 2);
-  const STATE = {ok: {label: '유지'}, corr: {label: '⚠️ 조정'}, crisis: {label: '🟠 위기'}, emerg: {label: '🔴 비상'}};
-  const ST = {crisis: 0, corr: 1, ok: 2, emerg: 3};
+  const STATE = {ok: {label: '유지'}, corr: {label: '⚠️ 조정'}, crisis: {label: '🟠 위기'}, emerg: {label: '🔴 비상'}, reclaim: {label: '📍 재돌파'}};
+  const ST = {reclaim: -1, crisis: 0, corr: 1, ok: 2, emerg: 3};
   const pctf = (v) => (v == null ? '-' : `${v > 0 ? '+' : ''}${v.toFixed(1)}%`);
   const ud = (v) => (v > 0 ? 'up' : v < 0 ? 'down' : '');
   const fmt = (n) => (n == null ? '-' : Math.round(n).toLocaleString('ko-KR'));
@@ -105,7 +105,7 @@
         <span class="pill">${STATE[a.state].label}</span>
         <span class="sg-n">${MARK[a.mark] || ''}${esc(a.name)}${a.tier ? `<i class="star">${a.tier === 2 ? '★★' : '★'}</i>` : ''}</span>
         <span class="sg-r ${ud(a.ret)}">${pctf(a.ret)}</span>
-        <span class="sg-s">${md(a.date)} 신호 · ${a.end ? `${md(a.endDate)} 종료` : `${a.n}일째 · 🔴 ${fmt(Math.ceil(a.stop))}원 이하 비상`} · 고점 ${pctf(a.dd)}${a.state === 'corr' && a.gap != null ? ` · ${a.gap < 3 ? '<b class="near20">🚨 20일선 임박</b> ' : ''}20일선까지 ${a.gap.toFixed(1)}%` : ''}</span>
+        <span class="sg-s">${a.rc != null && !a.end ? `<b class="rcl">📍 ${a.rc ? `재돌파 ${a.rc + 1}일째` : '오늘 20일선 재돌파'} · 손절 20일선 −3% ${fmt(Math.ceil(a.rcStop))}원 · 과거 고점 회복 49%·붕괴 47%</b><br>` : ''}${md(a.date)} 신호 · ${a.end ? `${md(a.endDate)} 종료` : `${a.n}일째 · 🔴 ${fmt(Math.ceil(a.stop))}원 이하 비상`} · 고점 ${pctf(a.dd)}${a.state === 'corr' && a.gap != null ? ` · ${a.gap < 3 ? '<b class="near20">🚨 20일선 임박</b> ' : ''}20일선까지 ${a.gap.toFixed(1)}%` : ''}</span>
       </button>`;
     box.innerHTML = `<h3 class="box-h">진행 중인 신호 <span class="cnt">${live.length}</span><span class="hint">최근 ${G.watch}거래일 · 신호가 대비</span></h3>
       ${live.length ? live.map(row).join('') : '<p class="none">없음</p>'}
@@ -126,7 +126,19 @@
         stop: Math.max(g.close * (1 - (G.stop || 7) / 100), top * (1 - (G.drop || 10) / 100))};   // 🔴 다음 장중 비상 가격
       const m = g.m20 && upto ? g.m20[upto - 1] : null;
       o.gap = m ? (cur / m - 1) * 100 : null;
+      // 📍 20일선 재돌파 (🚀·🌱만): 20일선을 살짝(−3% 안) 깼다가 다시 위로 올라선 날. −3% 넘게 깨지면 기회 끝
+      if (emerg === null && (g.mark === 'rocket' || g.mark === 'quiet') && g.m20) {
+        let below = false, rc = null, deep = false;
+        for (let k = 0; k < n; k++) {
+          const c = g.path[k], m = g.m20[k];
+          if (!m) continue;
+          if (c < m * 0.97) { deep = true; break; }
+          if (c < m) { below = true; rc = null; } else if (below && rc === null) rc = k;
+        }
+        if (!deep && rc !== null) Object.assign(o, {rc: n - 1 - rc, rcStop: g.m20[n - 1] * 0.97});
+      }
       if (emerg !== null) Object.assign(o, {state: 'emerg', end: true, endDate: G.days[g.d + emerg + 1]});
+      else if (o.rc === 0) o.state = 'reclaim';
       else if (lv[n - 1] === '1') o.state = 'crisis';
       else if (o.dd <= -G.trail) o.state = 'corr';
       else o.state = 'ok';
