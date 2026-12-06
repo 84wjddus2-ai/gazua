@@ -92,7 +92,7 @@ STOP, DROP = 7, 10      # 🔴 비상(탈출, 신호 끝): 신호가 대비 -7% 
 WATCH = 20              # 신호 뒤 추적 거래일
 GC = "골든크로스"
 QUIET = "조용한 상승"
-DIA = "다이아몬드"      # 💎: 이평선이 낮은 가격에 수렴 + 정배열 + 거래량 10배 + 윗꼬리 장대양봉
+DIA = "다이아몬드"      # 💎: 상승추세 중 박스권(이평선 수렴) → 거래량 10배 폭발 + 저항선 돌파 장대양봉
 QLO = 10                # 🌱 조용한 상승: 거래대금 10억~1,000억 + 🚀 조건(정배열 + 진짜 골든크로스 + 과열 아님)
 
 
@@ -156,25 +156,36 @@ def find_quiet(P, kdays):
     return out
 
 
+BOX, BOX_RNG, BOX_SPR, DVOL = 20, 20, 7, 10
+
+
 def is_diamond(p, i):
-    """💎 전날 5·20·60·100·200일선이 종가의 10% 안에 몰려 있고(바닥권 수렴), 그날 이평선 정배열,
-    거래량이 직전 20일 평균의 10배 이상, 양봉 몸통이 시가 대비 5% 이상, 윗꼬리가 몸통의 20% 이상, 거래대금 10억 이상"""
+    """💎 저항선 돌파 (상승추세 → 박스권 물량 소화 → 거래량 폭발 돌파)
+    - 앞선 상승추세: 전날 60 > 100 > 200일선, 종가 > 200일선
+    - 박스권: 직전 20일 종가 범위 20% 안, 전날 5·20·60일선이 7% 안에 수렴
+    - 그날 종가가 박스 상단 저항선(직전 20일 고가 최고치)을 돌파
+    - 거래량이 직전 10봉 평균의 10배 이상
+    - 몸통이 시가 대비 5% 이상인 양봉, 윗꼬리가 몸통의 10% 이상
+    - 거래대금 100억 이상"""
     ma, c, o, h, v = p["ma"], p["c"], p["o"], p["h"], p["v"]
-    if i < 21:
+    if i < BOX + 1 or p["amt"][i] < 100e8:
         return False
-    m = [ma[n][i] for n in s.MA_LIST]
-    mp = [ma[n][i - 1] for n in s.MA_LIST]
-    if None in m or None in mp or (max(mp) - min(mp)) / c[i - 1] * 100 > 10:
+    m = {n: ma[n][i - 1] for n in s.MA_LIST}
+    if None in m.values():
         return False
-    if not (m[0] > m[1] > m[2] > m[3] > m[4]):
+    if not (m[60] > m[100] > m[200] and c[i - 1] > m[200]):
         return False
-    prev = v[i - 20:i]
-    if min(prev) <= 0 or v[i] < 10 * sum(prev) / 20:
+    bc = c[i - BOX:i]
+    sh = (m[5], m[20], m[60])
+    if (max(bc) / min(bc) - 1) * 100 > BOX_RNG or (max(sh) / min(sh) - 1) * 100 > BOX_SPR:
+        return False
+    if c[i] <= max(h[i - BOX:i]):
+        return False
+    prev = v[i - 10:i]
+    if min(prev) <= 0 or v[i] < DVOL * sum(prev) / 10:
         return False
     body = c[i] - o[i]
-    if body <= 0 or body / o[i] * 100 < 5 or h[i] - c[i] < 0.2 * body:
-        return False
-    return p["amt"][i] >= 10e8
+    return body > 0 and body / o[i] * 100 >= 5 and h[i] - c[i] >= 0.1 * body
 
 
 def find_diamond(P, kdays):
@@ -187,7 +198,7 @@ def find_diamond(P, kdays):
             if d in kset and is_diamond(p, i):
                 v = p["v"]
                 out.append(dict(code=code, x=x, p=p, i=i, amt=p["amt"][i] / 1e8, lag=0, tier=0, mark="diamond",
-                                vx=round(v[i] / (sum(v[i - 20:i]) / 20), 1)))
+                                vx=round(v[i] / (sum(v[i - 10:i]) / 10)), res=int(max(p["h"][i - BOX:i]))))
     return out
 
 
@@ -257,7 +268,7 @@ def patch_gcross(P, kdays, sectors, known):
         rows = json.loads(f.read_text(encoding="utf-8"))["rows"] if f.exists() else []
         rows = [r for r in rows if r["status"] not in (GC, QUIET, DIA)]
         for r in rows:
-            for k in ("gc", "crown", "rocket", "mark", "gclag", "disp", "quiet", "qlag", "dia", "vx"):
+            for k in ("gc", "crown", "rocket", "mark", "gclag", "disp", "quiet", "qlag", "dia", "vx", "res"):
                 r.pop(k, None)
         by = {}
         for r in rows:
@@ -316,13 +327,13 @@ def patch_gcross(P, kdays, sectors, known):
             have = by.get((D, g["code"]))
             if have:
                 for r in have:
-                    r.update(dia=1, vx=g["vx"])
+                    r.update(dia=1, vx=g["vx"], res=g["res"])
                 continue
             row = dict(date=D, name=x["stockName"], code=g["code"], market=x["market"],
                        sector=known.get(g["code"]) or sectors.get(g["code"], "-"), status=DIA, rank=None,
                        amount_eok=round(g["amt"]), amount_date=D, amount_estimated=True,
                        volume=int(p["v"][i]), volume_date=D, close=int(p["c"][i]), price_date=D, trend_start=False,
-                       dia=1, vx=g["vx"])
+                       dia=1, vx=g["vx"], res=g["res"])
             for n in s.MA_LIST:
                 v = p["ma"][n][i]
                 row[f"ma{n}"] = round(v) if v is not None else None
@@ -359,7 +370,8 @@ def patch_gcross(P, kdays, sectors, known):
         x = g["x"]
         recent.append(dict(code=g["code"], name=x["stockName"], market=x["market"],
                            sector=known.get(g["code"]) or sectors.get(g["code"], "-"),
-                           d=d0, tier=g["tier"], mark=g["mark"], lag=g["lag"], close=int(p["c"][i]), path=path, lv=lv, m20=m20, em=em))
+                           d=d0, tier=g["tier"], mark=g["mark"], lag=g["lag"], close=int(p["c"][i]), path=path, lv=lv, m20=m20, em=em,
+                           **({"res": g["res"]} if "res" in g else {})))
     # 앱은 고른 달의 파일만 받는다: gs/YYYY-MM.json = 그 달 어느 날이라도 '진행 중'일 수 있는 신호(신호 날 ~ +20거래일)
     gd = s.DATA / "gs"
     gd.mkdir(exist_ok=True)
@@ -572,7 +584,7 @@ def gc_analysis(sigs, kdays, end, sectors, known):
     deps = [e for e in eps if e["mark"] == "diamond"]
     eps = [e for e in eps if e["mark"] not in ("quiet", "diamond")]
     groups = {
-        "💎 다이아몬드 (수렴 + 정배열 + 거래량 10배 + 윗꼬리 장대양봉)": deps,
+        "💎 다이아몬드 (박스권 → 거래량 10배 저항선 돌파)": deps,
         "🌱 조용한 상승 (거래대금 10억~1,000억 + 🚀 조건)": qeps,
         "🚀 로켓 (정배열 + 진짜 골든크로스)": [e for e in eps if e["mark"] == "rocket"],
         "👑 왕관 (진짜 골든크로스, 정배열 아님)": [e for e in eps if e["mark"] == "crown"],
