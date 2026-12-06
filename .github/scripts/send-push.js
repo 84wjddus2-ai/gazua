@@ -29,7 +29,7 @@ try {
 const md = `${+d.slice(5, 7)}/${+d.slice(8, 10)}`;
 const gcs = rows.filter((r) => r.gc).sort((a, b) => (RANK[a.mark] ?? 2) - (RANK[b.mark] ?? 2) || b.gc - a.gc || b.amount_eok - a.amount_eok).map(tag);
 // 오늘 🟠 위기(20일선 이탈)·🔴 비상(60일선 이탈)에 처음 들어간 최근 신호
-let crisis = [], emerg = [], reclaim = [];
+let crisis = [], emerg = [], reclaim = [], dwatch = [];
 try {
   const G = JSON.parse(fs.readFileSync(`docs/data/gs/${d.slice(0, 7)}.json`, 'utf8'));
   const t = G.days.indexOf(d);
@@ -37,6 +37,10 @@ try {
     const k = t - g.d - 1, lv = g.lv;
     if (k < 0 || k >= lv.length || (g.em != null && g.em < k)) continue;   // 이미 비상으로 끝난 신호 제외
     const nm = (MARKS[g.mark] || '') + g.name;
+    if (g.res && k < 3) {                                                    // 💎 돌파 뒤 3일 관찰
+      const w = g.path.slice(0, k + 1), bad = w.findIndex((x) => x < g.res);
+      dwatch.push(`${g.name} ${bad >= 0 ? (k === 2 ? '돌파 실패' : `${k + 1}/3 저항선 이탈`) : k === 2 ? '✅돌파 확인' : `${k + 1}/3 유지`}`);
+    }
     if (g.em === k) emerg.push(nm);
     else if ((g.mark === 'rocket' || g.mark === 'quiet') && g.m20 && k > 0) {   // 📍 오늘 20일선 재돌파
       let below = false, deep = false;
@@ -50,7 +54,8 @@ const parts = [];
 if (gcs.length) parts.push(`새 신호 ${gcs.slice(0, 5).join(', ')}${gcs.length > 5 ? ' 외' : ''}`);
 const qts = rows.filter((r) => r.quiet).sort((a, b) => b.amount_eok - a.amount_eok).map((r) => '🌱' + r.name);
 const dms = rows.filter((r) => r.dia).sort((a, b) => b.amount_eok - a.amount_eok).map((r) => '💎' + r.name);
-if (dms.length) parts.push(`다이아몬드 ${dms.slice(0, 4).join(', ')}${dms.length > 4 ? ' 외' : ''}`);
+if (dms.length) parts.push(`다이아몬드 ${dms.slice(0, 4).join(', ')}${dms.length > 4 ? ' 외' : ''}(3일 관찰 시작)`);
+if (dwatch.length) parts.push(`💎관찰 ${dwatch.slice(0, 4).join(', ')}${dwatch.length > 4 ? ' 외' : ''}`);
 if (qts.length) parts.push(`조용한 상승 ${qts.slice(0, 4).join(', ')}${qts.length > 4 ? ' 외' : ''}`);
 if (emerg.length) parts.push(`🔴비상(탈출) ${emerg.slice(0, 4).join(', ')}${emerg.length > 4 ? ' 외' : ''}`);
 if (crisis.length) parts.push(`🟠위기 ${crisis.slice(0, 4).join(', ')}${crisis.length > 4 ? ' 외' : ''}`);

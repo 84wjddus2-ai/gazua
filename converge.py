@@ -480,6 +480,11 @@ def write_now(P, kdays, sectors, known, sigs):
         d = g["p"]["days"][g["i"]]
         if d > last_sig.get(g["code"], ("",))[0]:
             last_sig[g["code"]] = (d, g.get("mark"), g.get("tier", 0), g["lag"])
+    last_dia = {}                               # 💎 돌파 뒤 3일 관찰 브리핑용: 가장 최근 돌파일·저항선
+    for g in sigs:
+        d = g["p"]["days"][g["i"]]
+        if g.get("mark") == "diamond" and d >= kdays[-60] and d > last_dia.get(g["code"], ("",))[0]:
+            last_dia[g["code"]] = (d, g["res"])
     end = kdays[-1]
     NOW_DAYS[:] = kdays[-60:]
     out = {"_days": [iso(d) for d in NOW_DAYS]}
@@ -509,6 +514,8 @@ def write_now(P, kdays, sectors, known, sigs):
         if code in last_sig:
             d, mark, tier, lg = last_sig[code]
             o["sig"] = dict(d=iso(d), mark=mark, tier=tier, lag=lg)
+        if code in last_dia:
+            o["dia"] = dict(d=iso(last_dia[code][0]), res=last_dia[code][1])
         out[code] = o
     (s.DATA / "now.json").write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(f"현재 상태 스냅숏 {len(out) - 1}종목")
