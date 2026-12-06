@@ -86,7 +86,7 @@
         ${chips(gcs)}
         <div class="sub-h"><span class="dot q"></span>🌱 조용한 상승 <span class="cnt">${qts.length}</span><span class="hint">거래대금 10억~1,000억</span></div>
         ${chips(qts)}
-        ${dms.length ? `<div class="sub-h"><span class="dot d"></span>💎 다이아몬드 <span class="cnt">${dms.length}</span><span class="hint">거래량 10배 · 윗꼬리 장대양봉</span></div>${chips(dms, (r) => `<small>${r.vx}배</small>`)}` : ''}
+        ${dms.length ? `<div class="sub-h"><span class="dot d"></span>💎 다이아몬드 <span class="cnt">${dms.length}</span><span class="hint">박스권 → 거래량 10배 저항선 돌파</span></div>${chips(dms, (r) => `<small>거래량 ${r.vx}배</small>`)}` : ''}
       </section>
       <section class="box" id="actbox"><h3 class="box-h">진행 중인 신호</h3><p class="none">불러오는 중…</p></section>
       <section class="box">
@@ -107,7 +107,7 @@
         <span class="pill">${STATE[a.state].label}</span>
         <span class="sg-n">${MARK[a.mark] || ''}${esc(a.name)}${a.tier ? `<i class="star">${a.tier === 2 ? '★★' : '★'}</i>` : ''}</span>
         <span class="sg-r ${ud(a.ret)}">${pctf(a.ret)}</span>
-        <span class="sg-s">${a.rc != null && !a.end ? `<b class="rcl">📍 ${a.rc ? `재돌파 ${a.rc + 1}일째` : '오늘 20일선 재돌파'} · 손절 20일선 −3% ${fmt(Math.ceil(a.rcStop))}원 · 과거 고점 회복 49%·붕괴 47%</b><br>` : ''}${md(a.date)} 신호 · ${a.end ? `${md(a.endDate)} 종료` : `${a.n}일째 · 🔴 ${fmt(Math.ceil(a.stop))}원 이하 비상`} · 고점 ${pctf(a.dd)}${a.state === 'corr' && a.gap != null ? ` · ${a.gap < 3 ? '<b class="near20">🚨 20일선 임박</b> ' : ''}20일선까지 ${a.gap.toFixed(1)}%` : ''}</span>
+        <span class="sg-s">${a.res && !a.end ? `<b class="${a.cur >= a.res ? 'rcl' : 'near20'}">💎 저항선 ${fmt(a.res)}원 ${a.cur >= a.res ? '위 — 추세 지속 중' : '아래로 다시 밀림'}</b><br>` : ''}${a.rc != null && !a.end ? `<b class="rcl">📍 ${a.rc ? `재돌파 ${a.rc + 1}일째` : '오늘 20일선 재돌파'} · 손절 20일선 −3% ${fmt(Math.ceil(a.rcStop))}원 · 과거 고점 회복 49%·붕괴 47%</b><br>` : ''}${md(a.date)} 신호 · ${a.end ? `${md(a.endDate)} 종료` : `${a.n}일째 · 🔴 ${fmt(Math.ceil(a.stop))}원 이하 비상`} · 고점 ${pctf(a.dd)}${a.state === 'corr' && a.gap != null ? ` · ${a.gap < 3 ? '<b class="near20">🚨 20일선 임박</b> ' : ''}20일선까지 ${a.gap.toFixed(1)}%` : ''}</span>
       </button>`;
     box.innerHTML = `<h3 class="box-h">진행 중인 신호 <span class="cnt">${live.length}</span><span class="hint">최근 ${G.watch}거래일 · 신호가 대비</span></h3>
       ${live.length ? live.map(row).join('') : '<p class="none">없음</p>'}
@@ -124,7 +124,7 @@
       const emerg = g.em != null && g.em < n ? g.em : null;
       const upto = emerg !== null ? emerg + 1 : n;
       const cur = upto ? g.path[upto - 1] : g.close, top = Math.max(g.close, ...g.path.slice(0, upto));
-      const o = {...g, date: G.days[g.d], n: upto, ret: (cur / g.close - 1) * 100, dd: (cur / top - 1) * 100,
+      const o = {...g, cur, date: G.days[g.d], n: upto, ret: (cur / g.close - 1) * 100, dd: (cur / top - 1) * 100,
         stop: Math.max(g.close * (1 - (G.stop || 7) / 100), top * (1 - (G.drop || 10) / 100))};   // 🔴 다음 장중 비상 가격
       const m = g.m20 && upto ? g.m20[upto - 1] : null;
       o.gap = m ? (cur / m - 1) * 100 : null;
@@ -223,7 +223,7 @@
   function cardHtml(r) {
     const dd = (x) => (x && x !== r.date ? `<em> ${md(x)}</em>` : '');
     return `<article class="stock">
-      <div class="st-top"><div>${r.mark === 'rocket' ? '<span class="badge rkt">🚀 로켓</span>' : r.mark === 'crown' ? '<span class="badge crw">👑 진짜 골든크로스</span>' : r.mark === 'hot' ? `<span class="badge hot">🔥 과열 · 이격도 ${r.disp}%</span>` : ''}${r.gc ? `<span class="badge gcb">${stars(r)} 골든크로스${r.gclag ? ` · ⏩ GC ${r.gclag}일째` : ''}</span>` : ''}${r.quiet ? `<span class="badge qt">🌱 조용한 상승${r.qlag ? ` · ⏩ GC ${r.qlag}일째` : ''}</span>` : ''}${r.dia ? `<span class="badge dia">💎 다이아몬드 · 거래량 ${r.vx}배</span>` : ''}<span class="badge st">${esc(r.status)}</span>${r.status === N2 && r.lag ? `<span class="badge lag">${esc(r.lag)}</span>` : ''}${r.tracked ? '<span class="badge out">상위100 밖</span>' : ''}</div>
+      <div class="st-top"><div>${r.mark === 'rocket' ? '<span class="badge rkt">🚀 로켓</span>' : r.mark === 'crown' ? '<span class="badge crw">👑 진짜 골든크로스</span>' : r.mark === 'hot' ? `<span class="badge hot">🔥 과열 · 이격도 ${r.disp}%</span>` : ''}${r.gc ? `<span class="badge gcb">${stars(r)} 골든크로스${r.gclag ? ` · ⏩ GC ${r.gclag}일째` : ''}</span>` : ''}${r.quiet ? `<span class="badge qt">🌱 조용한 상승${r.qlag ? ` · ⏩ GC ${r.qlag}일째` : ''}</span>` : ''}${r.dia ? `<span class="badge dia">💎 저항선 ${fmt(r.res)}원 돌파 · 거래량 ${r.vx}배</span>` : ''}<span class="badge st">${esc(r.status)}</span>${r.status === N2 && r.lag ? `<span class="badge lag">${esc(r.lag)}</span>` : ''}${r.tracked ? '<span class="badge out">상위100 밖</span>' : ''}</div>
       <span class="st-meta">${r.rank ? `${r.rank}위` : ''}</span></div>
       <div class="nums">
         <div><span>거래대금</span><b>${fmt(r.amount_eok)}억</b>${r.amount_estimated ? '<em> 추정</em>' : ''}${dd(r.amount_date)}</div>
