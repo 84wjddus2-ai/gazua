@@ -158,7 +158,7 @@
       <div class="dt">${e.start.slice(2).replace(/-/g, '.')} 신호${e.lag ? ` (GC ${e.lag}일째)` : ''} · ${Math.round(e.amount).toLocaleString('ko-KR')}억 · 이격도 ${dash(e.disp, '%')} · 당시 ${esc(e.status)}</div>
       <div class="ex">${e.emerg_date ? `🔴 ${md(e.emerg_date)} 비상 (${e.emerg_days}일째)` : e.crisis_date ? `🟠 ${md(e.crisis_date)} 위기 (${e.crisis_days}일째) · 비상 없음` : e.corr_date ? `⚠️ ${md(e.corr_date)} 조정만` : '<span class="dot g"></span>조정 없음'} · 고점 ${sign(e.max_gain)} (${e.peak_days}일째) · 상승추세 ${e.hold}일${e.result === 'ongoing' ? ' 유지 중' : ''}</div></div>`;
     const tr = (k, v) => `<tr><td>${esc(k)}</td><td>${v.total}</td><td>${sign(v.max_gain_median)}</td><td class="${cls(v.r20_avg)}">${sign(v.r20_avg)}</td><td>${dash(v.crisis_rate, '%')}</td><td>${dash(v.emerg_rate, '%')}</td><td class="${cls(v.strat2_avg)}">${sign(v.strat2_avg)}</td></tr>`;
-    const order = ['💎 다이아몬드 (수렴 + 정배열 + 거래량 10배 + 윗꼬리 장대양봉)', '🌱 조용한 상승 (거래대금 10억~1,000억 + 🚀 조건)', '🚀 로켓 (정배열 + 진짜 골든크로스)', '👑 왕관 (진짜 골든크로스, 정배열 아님)', '★ 별표만', '🔥 과열 (60일선 이격도 130%+)', '골든크로스 당일 신호', '⏩ 따라잡기 (골든크로스 며칠 뒤)', '★ 1,000억+', '★★ 2,000억+'];
+    const order = ['💎 다이아몬드 (박스권 → 거래량 10배 저항선 돌파)', '🌱 조용한 상승 (거래대금 10억~1,000억 + 🚀 조건)', '🚀 로켓 (정배열 + 진짜 골든크로스)', '👑 왕관 (진짜 골든크로스, 정배열 아님)', '★ 별표만', '🔥 과열 (60일선 이격도 130%+)', '골든크로스 당일 신호', '⏩ 따라잡기 (골든크로스 며칠 뒤)', '★ 1,000억+', '★★ 2,000억+'];
     const years = [...new Set(d.episodes.map((e) => e.start.slice(0, 4)))].sort().reverse();
     const live = d.ongoing.filter((e) => !e.emerg_date);
     $('an-gc').innerHTML = `<h3>★ 골든크로스 신호 이후</h3><p class="sub">별표 신호(1,000억+ · 캔들이 5·20일선 위) 뒤 고점까지 얼마나 갔는지, 상승추세(5일선>20일선)가 며칠 갔는지, 조정·위기·비상 단계별 결과</p>
