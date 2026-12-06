@@ -5,8 +5,8 @@
   const MARK = {rocket: '🚀', crown: '👑', hot: '🔥', quiet: '🌱', diamond: '💎'}, RANK = {rocket: 0, crown: 1, hot: 3};
   const mk = (r) => MARK[r.mark] || '';
   const rank = (r) => (r.mark in RANK ? RANK[r.mark] : 2);
-  const STATE = {ok: {label: '유지'}, corr: {label: '⚠️ 조정'}, crisis: {label: '🟠 위기'}, emerg: {label: '🔴 비상'}, reclaim: {label: '📍 재돌파'}};
-  const ST = {reclaim: -1, crisis: 0, corr: 1, ok: 2, emerg: 3};
+  const STATE = {dwatch: {label: '👀 관찰'}, ok: {label: '유지'}, corr: {label: '⚠️ 조정'}, crisis: {label: '🟠 위기'}, emerg: {label: '🔴 비상'}, reclaim: {label: '📍 재돌파'}};
+  const ST = {dwatch: -2, reclaim: -1, crisis: 0, corr: 1, ok: 2, emerg: 3};
   const pctf = (v) => (v == null ? '-' : `${v > 0 ? '+' : ''}${v.toFixed(1)}%`);
   const ud = (v) => (v > 0 ? 'up' : v < 0 ? 'down' : '');
   const fmt = (n) => (n == null ? '-' : Math.round(n).toLocaleString('ko-KR'));
@@ -86,7 +86,7 @@
         ${chips(gcs)}
         <div class="sub-h"><span class="dot q"></span>🌱 조용한 상승 <span class="cnt">${qts.length}</span><span class="hint">거래대금 10억~1,000억</span></div>
         ${chips(qts)}
-        ${dms.length ? `<div class="sub-h"><span class="dot d"></span>💎 다이아몬드 <span class="cnt">${dms.length}</span><span class="hint">박스권 → 거래량 10배 저항선 돌파</span></div>${chips(dms, (r) => `<small>거래량 ${r.vx}배</small>`)}` : ''}
+        ${dms.length ? `<div class="sub-h"><span class="dot d"></span>💎 다이아몬드 <span class="cnt">${dms.length}</span><span class="hint">박스권 → 거래량 10배 저항선 돌파</span></div>${chips(dms, (r) => `<small>거래량 ${r.vx}배</small>`)}<p class="dwnote">👀 돌파한 날부터 <b>최소 3거래일</b>은 종가가 저항선 위를 지키는지 유의 깊게 지켜보세요. 과거 3일을 버틴 경우 그 뒤 20일 평균 +2.0%, 밀린 경우 −0.6%. 종목을 누르면 관찰 브리핑이 나옵니다.</p>` : ''}
       </section>
       <section class="box" id="actbox"><h3 class="box-h">진행 중인 신호</h3><p class="none">불러오는 중…</p></section>
       <section class="box">
@@ -104,14 +104,43 @@
     if (!G) { box.innerHTML = '<h3 class="box-h">진행 중인 신호</h3><p class="none">불러오지 못했습니다.</p>'; return; }
     const act = active(G, d), live = act.filter((a) => !a.end), done = act.filter((a) => a.end);
     const row = (a) => `<button class="sig st-${a.state}" data-code="${esc(a.code)}">
-        <span class="pill">${STATE[a.state].label}</span>
+        <span class="pill">${a.state === 'dwatch' ? a.dw.label : STATE[a.state].label}</span>
         <span class="sg-n">${MARK[a.mark] || ''}${esc(a.name)}${a.tier ? `<i class="star">${a.tier === 2 ? '★★' : '★'}</i>` : ''}</span>
         <span class="sg-r ${ud(a.ret)}">${pctf(a.ret)}</span>
-        <span class="sg-s">${a.res && !a.end ? `<b class="${a.cur >= a.res ? 'rcl' : 'near20'}">💎 저항선 ${fmt(a.res)}원 ${a.cur >= a.res ? '위 — 추세 지속 중' : '아래로 다시 밀림'}</b><br>` : ''}${a.rc != null && !a.end ? `<b class="rcl">📍 ${a.rc ? `재돌파 ${a.rc + 1}일째` : '오늘 20일선 재돌파'} · 손절 20일선 −3% ${fmt(Math.ceil(a.rcStop))}원 · 과거 고점 회복 49%·붕괴 47%</b><br>` : ''}${md(a.date)} 신호 · ${a.end ? `${md(a.endDate)} 종료` : `${a.n}일째 · 🔴 ${fmt(Math.ceil(a.stop))}원 이하 비상`} · 고점 ${pctf(a.dd)}${a.state === 'corr' && a.gap != null ? ` · ${a.gap < 3 ? '<b class="near20">🚨 20일선 임박</b> ' : ''}20일선까지 ${a.gap.toFixed(1)}%` : ''}</span>
+        <span class="sg-s">${a.dw && !a.end ? `<b class="${a.dw.tone === 'bad' ? 'near20' : 'rcl'}">${a.dw.title}</b><br>` : ''}${a.rc != null && !a.end ? `<b class="rcl">📍 ${a.rc ? `재돌파 ${a.rc + 1}일째` : '오늘 20일선 재돌파'} · 손절 20일선 −3% ${fmt(Math.ceil(a.rcStop))}원 · 과거 고점 회복 49%·붕괴 47%</b><br>` : ''}${md(a.date)} 신호 · ${a.end ? `${md(a.endDate)} 종료` : `${a.n}일째 · 🔴 ${fmt(Math.ceil(a.stop))}원 이하 비상`} · 고점 ${pctf(a.dd)}${a.state === 'corr' && a.gap != null ? ` · ${a.gap < 3 ? '<b class="near20">🚨 20일선 임박</b> ' : ''}20일선까지 ${a.gap.toFixed(1)}%` : ''}</span>
       </button>`;
     box.innerHTML = `<h3 class="box-h">진행 중인 신호 <span class="cnt">${live.length}</span><span class="hint">최근 ${G.watch}거래일 · 신호가 대비</span></h3>
       ${live.length ? live.map(row).join('') : '<p class="none">없음</p>'}
       ${done.length ? `<details class="grp fin"><summary>🔴 비상으로 끝난 신호 <span class="cnt">${done.length}</span></summary>${done.map(row).join('')}</details>` : ''}`;
+  }
+
+
+  // 💎 돌파 뒤 최소 3거래일 관찰 브리핑. after = 돌파 다음 날부터의 종가들(오늘까지), res = 저항선(박스 상단)
+  //  과거 158건(2025~): 3일 동안 종가로 저항선 위 유지 62% → 그 뒤 20일 평균 +2.0%·오른 비율 43% / 3일 안 이탈 → −0.6%·37%
+  //  1일째 유지하면 3일 모두 유지 75%, 2일째까지 유지하면 91%
+  function diaWatch(after, res) {
+    const n = after.length, w = after.slice(0, 3), below = w.findIndex((x) => x < res);
+    const R = `저항선 ${fmt(res)}원`, cur = after.length ? after[n - 1] : null;
+    if (n === 0) return {k: 'watch', label: '👀 관찰 시작', tone: 'warn', title: `💎 오늘 ${R} 돌파 — 앞으로 최소 3거래일은 유의 깊게 지켜볼 구간`,
+      text: `돌파가 진짜인지는 며칠 뒤에 갈립니다. 과거 💎 158건 중 62%가 3일 동안 종가로 저항선 위를 지켰고, 그런 경우 그 뒤 20거래일 평균 +2.0%(오른 비율 43%), 3일 안에 저항선 아래로 밀린 경우 −0.6%(37%)였습니다. 돌파 당일 추격보다 ${R}을 종가로 지키는지 확인하세요.`};
+    if (below >= 0 && n < 3) return {k: 'fail', label: `⚠️ 관찰 ${n}/3일`, tone: 'bad', title: `💎 관찰 ${n}/3일째 — 종가가 ${R} 아래로 밀림`,
+      text: `돌파 뒤 ${below + 1}일째에 저항선 아래로 내려왔습니다. 남은 관찰 기간에 ${R}을 다시 종가로 회복하는지 보세요. 회복 못 하고 3일을 넘기면 돌파 실패(과거 그 뒤 20일 평균 −0.6%)로 봅니다.`};
+    if (below >= 0) return {k: 'fail', label: '❌ 돌파 실패', tone: 'bad', title: `💎 3일 확인 실패 — ${below + 1}일째 ${R} 아래로 밀림`,
+      text: `과거 같은 경우 60건은 그 뒤 20거래일 평균 −0.6%, 오른 비율 37%였습니다. ${cur != null && cur >= res ? `지금은 다시 ${R} 위지만, 한 번 밀린 돌파라 무게를 낮춰 보세요.` : `지금도 ${R} 아래 — 박스 안으로 돌아간 것으로 보고 비중을 점검하세요.`}`};
+    if (n < 3) return {k: 'watch', label: `👀 관찰 ${n}/3일`, tone: 'warn', title: `💎 관찰 ${n}/3일째 — ${R} 위 유지 중`,
+      text: `여기까지 버틴 과거 사례는 3일 모두 유지할 확률이 ${n === 1 ? '75' : '91'}%였습니다. 남은 ${3 - n}일 동안 종가가 ${R} 아래로 내려오는지만 확인하세요.`};
+    return {k: 'ok', label: '✅ 돌파 확인', tone: 'good', title: `💎 3일 확인 완료 — ${R} 위에서 추세 지속`,
+      text: `과거 3일을 버틴 98건은 그 뒤 20거래일 평균 +2.0%, 오른 비율 43%였습니다. 이제 ${R}이 지지선입니다${cur != null && cur < res ? ` — 지금 종가가 그 아래로 내려와 있어 경계가 필요합니다` : ' — 종가로 깨지면 경계하세요'}.`};
+  }
+
+
+  // now.json 의 최근 💎(o.dia)로 관찰 브리핑: 돌파 뒤 20거래일 안이면
+  function diaOf(o, N) {
+    if (!o || !o.dia || !N || !N._days) return null;
+    const ds = N._days, i = ds.indexOf(o.dia.d), cl = o.cl || [];
+    if (i < 0 || ds.length - 1 - i > 20) return null;
+    const after = []; for (let j = i + 1; j < cl.length && j < ds.length; j++) if (cl[j] != null) after.push(cl[j]);
+    return diaWatch(after, o.dia.res);
   }
 
   // 최근 20거래일 신호의 그날 기준 상태
@@ -139,8 +168,10 @@
         }
         if (!deep && rc !== null) Object.assign(o, {rc: n - 1 - rc, rcStop: g.m20[n - 1] * 0.97});
       }
+      if (g.res) o.dw = diaWatch(g.path.slice(0, upto), g.res);
       if (emerg !== null) Object.assign(o, {state: 'emerg', end: true, endDate: G.days[g.d + emerg + 1]});
       else if (o.rc === 0) o.state = 'reclaim';
+      else if (o.dw && n <= 3) o.state = 'dwatch';
       else if (lv[n - 1] === '1') o.state = 'crisis';
       else if (o.dd <= -G.trail) o.state = 'corr';
       else o.state = 'ok';
@@ -202,6 +233,7 @@
       sig = active(G, o.d).find((a) => a.code === code) || null;
     }
     const e = explain(o, sig);
+    const dw = diaOf(o, N);
     const marks = o.sig ? `${MARK[o.sig.mark] || ''}${o.sig.tier === 2 ? '★★' : o.sig.tier === 1 ? '★' : ''}` : '';
     body.innerHTML = `
       <div class="sh-top"><div><h3>${marks ? `<span class="cm">${marks}</span> ` : ''}${esc(o.n)}</h3>
@@ -209,6 +241,7 @@
         <div class="sh-price"><b>${fmt(o.c)}</b><span class="${ud(o.chg)}">${pctf(o.chg)}</span><small>${md(o.d)} 종가 · ${fmt(o.amt)}억</small></div></div>
       <div class="sh-act">${window.GZmy && window.GZmy.has(code) ? `<button class="addmy on" data-my="${esc(code)}">💼 내 종목에 있음 · 보기</button>` : `<button class="addmy" data-add="${esc(code)}">＋ 내 종목에 추가 (매수 기록)</button>`}</div>
       <p class="verdict ${e.tone}">${e.verdict}</p>
+      ${dw ? `<div class="dwbox ${dw.tone}"><b>${dw.title}</b><p>${dw.text}</p></div>` : ''}
       <dl class="facts">
         <dt>이평선 배열</dt><dd>${e.arr}</dd>
         <dt>단기 추세</dt><dd>${e.trend}</dd>
@@ -239,7 +272,7 @@
     if (my && window.GZmy) { closeSheet(); window.GZmy.show(my.dataset.my); }
   });
   // 내 종목(my.js)이 쓰는 도구
-  window.GZ = {select, nowData, sigData, active, explain, openStock, closeSheet, md, fmt, pctf, esc, ud, STATE, MARK};
+  window.GZ = {diaOf, diaWatch, select, nowData, sigData, active, explain, openStock, closeSheet, md, fmt, pctf, esc, ud, STATE, MARK};
   addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
   $('lists').addEventListener('click', (e) => { const b = e.target.closest('[data-code]'); if (b) openStock(b.dataset.code); });
 
