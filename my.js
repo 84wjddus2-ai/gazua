@@ -84,7 +84,7 @@
     return {state, stop: m20[i] * 0.97, line: m20[i]};
   }
 
-  function briefing(h, o, T) {
+  function briefing(h, o, T, N) {
     const g = G(), pctf = g.pctf;
     const pnl = (o.c / h.buyPrice - 1) * 100;
     const stop = h.buyPrice * 0.93, toStop = (o.c / stop - 1) * 100;
@@ -123,6 +123,12 @@
         add.unshift(`<b class="rcl">📍 20일선 살짝 이탈 중</b> — 20일선(${won0(rc.line)}) 위로 다시 올라서면 재돌파(과거 ${src} 기준 고점 회복 ${w}%), ${won0(rc.stop)}(−3%) 아래로 빠지면 붕괴로 봅니다.`);
       }
     }
+    // 💎 저항선 돌파 뒤 관찰 (돌파 뒤 20거래일 안)
+    const dw = g.diaOf && g.diaOf(o, N);
+    if (dw) {
+      add.unshift(`<b class="rcl">${dw.title}</b> — ${dw.text}`);
+      if (dw.tone === 'bad' && tone === 'good') tone = 'ok';
+    }
     return {pnl, lines, view, tone, add};
   }
 
@@ -138,7 +144,7 @@
     const holdHtml = v.hold.map((h) => {
       const o = N && N[h.code];
       if (!o) return `<article class="mycard"><h4>${g.esc(h.name)}</h4><p class="none">현재가 자료가 없습니다.</p>${btns(h)}</article>`;
-      const b = briefing(h, o, T);
+      const b = briefing(h, o, T, N);
       if (h.qty) { hasQty = true; cost += h.buyPrice * h.qty; val += o.c * h.qty; }
       const e = g.explain(o, null);
       return `<article class="mycard${h.code === focus ? ' focus' : ''}" data-id="${h.id}">
