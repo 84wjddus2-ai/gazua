@@ -92,6 +92,7 @@ STOP, DROP = 7, 10      # 🔴 비상(탈출, 신호 끝): 신호가 대비 -7% 
 WATCH = 20              # 신호 뒤 추적 거래일
 GC = "골든크로스"
 QUIET = "조용한 상승"
+SURGE_ST = "거래량 급증"
 DIA = "다이아몬드"      # 💎: 상승추세 중 박스권(이평선 수렴) → 거래량 10배 폭발 + 저항선 돌파 장대양봉
 QLO = 10                # 🌱 조용한 상승: 거래대금 10억~1,000억 + 🚀 조건(정배열 + 진짜 골든크로스 + 과열 아님)
 
@@ -202,6 +203,36 @@ def find_diamond(P, kdays):
     return out
 
 
+SURGE, SURGE_AMT, SURGE_TOP = 2, 100, 12   # 📢 거래량 급증: 직전 10일 평균 거래량의 2배+, 거래대금 100억+, 시장별 배수 상위 12
+
+
+def find_surge(P, kdays):
+    """📢 날짜·시장별로 '직전 10일 평균 대비 거래량 배수'가 큰 종목 (거래대금 100억 이상, 2배 이상)"""
+    kset, last = set(kdays), kdays[-1]
+    cand = {}
+    for code, (x, p) in P.items():
+        v, c, amt = p["v"], p["c"], p["amt"]
+        for i, d in enumerate(p["days"]):
+            if d > last:
+                break
+            if d not in kset or i < 11 or amt[i] < SURGE_AMT * 1e8:
+                continue
+            prev = v[i - 10:i]
+            if min(prev) <= 0:
+                continue
+            r = v[i] / (sum(prev) / 10)
+            if r >= SURGE:
+                cand.setdefault((d, x["market"]), []).append(dict(code=code, x=x, p=p, i=i, sx=round(r, 1),
+                                                                   chg=round((c[i] / c[i - 1] - 1) * 100, 1)))
+    out = []
+    for k, g in cand.items():
+        g.sort(key=lambda e: -e["sx"])
+        for n, e in enumerate(g[:SURGE_TOP]):
+            e["srank"] = n + 1
+            out.append(e)
+    return out
+
+
 def grade(p, i):
     """🚀 로켓: 진짜 골든크로스 + 정배열 + 과열 아님 / 👑 왕관: 진짜 골든크로스(정배열 아님) / 🔥 과열: 60일선 이격도 130%+
     진짜 골든크로스 = 20일선이 5거래일 전보다 높음 + 거래량 5일 평균 > 20일 평균 + 20일선 > 60일선"""
@@ -251,6 +282,9 @@ def patch_gcross(P, kdays, sectors, known):
     sigs = find_signals(P, kdays)
     quiet = find_quiet(P, kdays)
     dia = find_diamond(P, kdays)
+    sby_month = {}
+    for g in find_surge(P, kdays):
+        sby_month.setdefault(g["p"]["days"][g["i"]][:6], []).append(g)
     dby_month, dm_count = {}, {}
     for g in dia:
         dby_month.setdefault(g["p"]["days"][g["i"]][:6], []).append(g)
@@ -266,9 +300,9 @@ def patch_gcross(P, kdays, sectors, known):
     for ym in sorted({d[:6] for d in kdays}):
         f = jd / f"{ym[:4]}-{ym[4:]}.json"
         rows = json.loads(f.read_text(encoding="utf-8"))["rows"] if f.exists() else []
-        rows = [r for r in rows if r["status"] not in (GC, QUIET, DIA)]
+        rows = [r for r in rows if r["status"] not in (GC, QUIET, DIA, SURGE_ST)]
         for r in rows:
-            for k in ("gc", "crown", "rocket", "mark", "gclag", "disp", "quiet", "qlag", "dia", "vx", "res"):
+            for k in ("gc", "crown", "rocket", "mark", "gclag", "disp", "quiet", "qlag", "dia", "vx", "res", "sx", "srank", "schg"):
                 r.pop(k, None)
         by = {}
         for r in rows:
@@ -338,6 +372,27 @@ def patch_gcross(P, kdays, sectors, known):
                 v = p["ma"][n][i]
                 row[f"ma{n}"] = round(v) if v is not None else None
             rows.append(row)
+        by = {}                                  # 위에서 새로 넣은 신호 행까지 포함해 다시 묶음(중복 행 방지)
+        for r in rows:
+            by.setdefault((r["date"], r["code"]), []).append(r)
+        for g in sby_month.get(ym, []):
+            x, p, i = g["x"], g["p"], g["i"]
+            D = iso(p["days"][i])
+            info = dict(sx=g["sx"], srank=g["srank"], schg=g["chg"])
+            have = by.get((D, g["code"]))
+            if have:
+                for r in have:
+                    r.update(info)
+                continue
+            row = dict(date=D, name=x["stockName"], code=g["code"], market=x["market"],
+                       sector=known.get(g["code"]) or sectors.get(g["code"], "-"), status=SURGE_ST, rank=None,
+                       amount_eok=round(p["amt"][i] / 1e8), amount_date=D, amount_estimated=True,
+                       volume=int(p["v"][i]), volume_date=D, close=int(p["c"][i]), price_date=D, trend_start=False, **info)
+            for n in s.MA_LIST:
+                v = p["ma"][n][i]
+                row[f"ma{n}"] = round(v) if v is not None else None
+            rows.append(row)
+            by.setdefault((D, g["code"]), []).append(row)
         f.write_text(json.dumps({"rows": rows}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     sigs = [g for g in sigs if "tier" in g] + quiet + dia
 
@@ -475,6 +530,10 @@ def write_now(P, kdays, sectors, known, sigs):
     """종목을 누르면 보여 줄 '현재 상태' 스냅숏(now.json): 일지·신호에 나온 종목만"""
     journal = json.loads((s.DATA / "journal.json").read_text(encoding="utf-8"))["rows"]
     codes = {r["code"] for r in journal} | {g["code"] for g in sigs}
+    for ym in sorted({d[:6] for d in kdays[-20:]}):            # 📢 거래량 급증 종목도 누르면 현재 상태가 보이게
+        f = s.DATA / "j" / f"{ym[:4]}-{ym[4:]}.json"
+        if f.exists():
+            codes |= {r["code"] for r in json.loads(f.read_text(encoding="utf-8"))["rows"] if r.get("sx")}
     last_sig = {}
     for g in sigs:
         d = g["p"]["days"][g["i"]]

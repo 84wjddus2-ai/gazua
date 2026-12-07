@@ -60,6 +60,8 @@ if (qts.length) parts.push(`조용한 상승 ${qts.slice(0, 4).join(', ')}${qts.
 if (emerg.length) parts.push(`🔴비상(탈출) ${emerg.slice(0, 4).join(', ')}${emerg.length > 4 ? ' 외' : ''}`);
 if (crisis.length) parts.push(`🟠위기 ${crisis.slice(0, 4).join(', ')}${crisis.length > 4 ? ' 외' : ''}`);
 if (reclaim.length) parts.push(`📍20일선 재돌파 ${reclaim.slice(0, 4).join(', ')}${reclaim.length > 4 ? ' 외' : ''}`);
+const sg = (mk) => rows.filter((r) => r.sx && r.market === mk).sort((a, b) => b.sx - a.sx).slice(0, 3).map((r) => `${r.name} ${r.sx}배`);
+if (rows.some((r) => r.sx)) parts.push(`📢거래량 급증 코스피 ${sg('KOSPI').join(', ') || '-'} / 코스닥 ${sg('KOSDAQ').join(', ') || '-'}`);
 parts.push(`정배열 ${names('정배열')}`, `직전 ${names('정배열 직전', 3)}`, `직전(기타) ${day.n2}`);
 if (conv.length) parts.push(`수렴 시작 ${conv.slice(0, 3).join(', ')}`);
 const payload = JSON.stringify({ title: `가즈아!! · ${md} 정배열 일지`, body: parts.join(' · '), url: './', badge: 1, tag: `gazua-${d}` });
