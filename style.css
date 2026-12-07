@@ -338,3 +338,6 @@ button.sig .rcl{color:#1d4fa0;font-weight:600}
 .dwbox{border-radius:12px;padding:10px 12px;margin:8px 0;background:#eef6fc;border:1px solid #cfe4f3;font-size:13.5px;line-height:1.55}
 .dwbox p{margin:4px 0 0}.dwbox.bad{background:#fdeeee;border-color:#f3cfcf}.dwbox.good{background:#eef8ef;border-color:#cfe8d1}
 @media (prefers-color-scheme:dark){.dwbox{background:#16293a;border-color:#244862}.dwbox.bad{background:#3a1c1c;border-color:#5a2a2a}.dwbox.good{background:#1a3320;border-color:#2b5233}}
+.dot.s{background:#8a5cd6}.badge.sg{background:#efe7fb;color:#5b3a99}
+@media (prefers-color-scheme:dark){.badge.sg{background:#2c2240;color:#c7b0f0}}
+.nchip small b.up{color:var(--up,#d23)}.nchip small b.down{color:var(--down,#25c)}
