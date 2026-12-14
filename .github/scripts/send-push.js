@@ -15,8 +15,10 @@ const days = JSON.parse(fs.readFileSync('docs/data/days.json', 'utf8')).rows;
 const day = days[days.length - 1];
 const d = day.d;
 const rows = JSON.parse(fs.readFileSync(`docs/data/j/${d.slice(0, 7)}.json`, 'utf8')).rows.filter((r) => r.date === d);
-const MARKS = {rocket: '🚀', crown: '👑', hot: '🔥', quiet: '🌱', diamond: '💎'}, RANK = {rocket: 0, crown: 1, hot: 3};
-const tag = (r) => (MARKS[r.mark] || '') + r.name + (r.gc === 2 ? '★★' : r.gc === 1 ? '★' : '') + (r.gclag ? '⏩' : '');
+const MARKS = {rocket: '🚀', quiet: '🌱', diamond: '💎'}, RANK = {rocket: 0, crown: 1, hot: 3};
+// 아이콘은 하나만: 💎 > 🚀 > 🌱 > ★ (앱과 같음)
+const icon = (r) => (r.dia || r.mark === 'diamond' ? '💎' : r.mark === 'rocket' ? '🚀' : r.quiet || r.mark === 'quiet' ? '🌱' : r.gc ? '★' : '');
+const tag = (r) => icon(r) + r.name;
 const names = (st, n = 4) => {
   const rs = rows.filter((r) => r.status === st).sort((a, b) => (!!a.tracked - !!b.tracked) || b.amount_eok - a.amount_eok);
   const list = rs.slice(0, n).map(tag);
@@ -36,10 +38,10 @@ try {
   for (const g of G.sigs.filter((x) => x.d < t && t - x.d <= G.watch && x.lv)) {
     const k = t - g.d - 1, lv = g.lv;
     if (k < 0 || k >= lv.length || (g.em != null && g.em < k)) continue;   // 이미 비상으로 끝난 신호 제외
-    const nm = (MARKS[g.mark] || '') + g.name;
+    const nm = (MARKS[g.mark] || '★') + g.name;
     if (g.res && k < 3) {                                                    // 💎 돌파 뒤 3일 관찰
       const w = g.path.slice(0, k + 1), bad = w.findIndex((x) => x < g.res);
-      dwatch.push(`${g.name} ${bad >= 0 ? (k === 2 ? '돌파 실패' : `${k + 1}/3 저항선 이탈`) : k === 2 ? '✅돌파 확인' : `${k + 1}/3 유지`}`);
+      dwatch.push(`${g.name} ${bad >= 0 ? (k === 2 ? '돌파 실패' : `${k + 1}/3 저항선 이탈`) : k === 2 ? '돌파 확인' : `${k + 1}/3 유지`}`);
     }
     if (g.em === k) emerg.push(nm);
     else if ((g.mark === 'rocket' || g.mark === 'quiet') && g.m20 && k > 0) {   // 📍 오늘 20일선 재돌파
@@ -61,7 +63,7 @@ if (emerg.length) parts.push(`🔴비상(탈출) ${emerg.slice(0, 4).join(', ')}
 if (crisis.length) parts.push(`🟠위기 ${crisis.slice(0, 4).join(', ')}${crisis.length > 4 ? ' 외' : ''}`);
 if (reclaim.length) parts.push(`📍20일선 재돌파 ${reclaim.slice(0, 4).join(', ')}${reclaim.length > 4 ? ' 외' : ''}`);
 const sg = (mk) => rows.filter((r) => r.sx && r.market === mk).sort((a, b) => b.sx - a.sx).slice(0, 3).map((r) => `${r.name} ${r.sx}배`);
-if (rows.some((r) => r.sx)) parts.push(`📢거래량 급증 코스피 ${sg('KOSPI').join(', ') || '-'} / 코스닥 ${sg('KOSDAQ').join(', ') || '-'}`);
+if (rows.some((r) => r.sx)) parts.push(`거래량 급증 코스피 ${sg('KOSPI').join(', ') || '-'} / 코스닥 ${sg('KOSDAQ').join(', ') || '-'}`);
 parts.push(`정배열 ${names('정배열')}`, `직전 ${names('정배열 직전', 3)}`, `직전(기타) ${day.n2}`);
 if (conv.length) parts.push(`수렴 시작 ${conv.slice(0, 3).join(', ')}`);
 const payload = JSON.stringify({ title: `가즈아!! · ${md} 정배열 일지`, body: parts.join(' · '), url: './', badge: 1, tag: `gazua-${d}` });

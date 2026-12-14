@@ -132,7 +132,7 @@
       <div class="rt ${cls(rv(e))}" title="${e.r20 != null ? '20거래일 뒤' : '지금까지'} 수익률">${sign(rv(e))}${e.r20 != null ? '' : '<small> 현재</small>'}</div>
       <div class="dt">${e.start.slice(2).replace(/-/g, '.')} 수렴 ${e.spread}% (전 ${e.spread_before}%) · VWMA ${e.vwma_above ? '위' : '아래'} · ${esc(e.long)}</div>
       <div class="ex"><span class="dot ${res[e.result][1]}"></span>${res[e.result][0]}${e.result === 'up' || e.result === 'down' ? ` ${e.days}일` : ''}${e.full_date ? ` · ${md(e.full_date)} 정배열` : ''}</div></div>`;
-    const tr = (k, v) => `<tr><td>${esc(k)}</td><td>${v.total}</td><td>${dash(v.up_rate, '%')}</td><td class="${cls(v.r20_avg)}">${sign(v.r20_avg)}</td><td>${dash(v.r20_up, '%')}</td><td>${dash(v.full_rate, '%')}</td></tr>`;
+    const tr = (k, v) => `<tr><td>${esc(k.replace('👑 왕관 (진짜 골든크로스, 정배열 아님)', '★ 진짜 골든크로스 (정배열 아님)').replace(/^🔥 /, '★ '))}</td><td>${v.total}</td><td>${dash(v.up_rate, '%')}</td><td class="${cls(v.r20_avg)}">${sign(v.r20_avg)}</td><td>${dash(v.r20_up, '%')}</td><td>${dash(v.full_rate, '%')}</td></tr>`;
     const order = ['VWMA가 20일선 위', 'VWMA가 20일선 아래', '장기 정배열(60>100>200)', 'VWMA 위 + 장기 정배열', '장기선 혼조', '장기 역배열(200>100>60)', '장기선 없음'];
     const years = [...new Set(d.episodes.map((e) => e.start.slice(0, 4)))].sort().reverse();
     $('an-conv').innerHTML = `<h3>VWMA·이평선 수렴</h3><p class="sub">VWMA20과 5·20·60일선이 벌어져 있다가 3% 안으로 모인 날부터 20거래일 동안 어느 쪽으로 풀렸는지</p>
@@ -152,12 +152,12 @@
   function gcross(d) {
     const s = d.summary, g = d.groups;
     const MK = {rocket: '🚀', crown: '👑', hot: '🔥', quiet: '🌱', diamond: '💎'};
-    const st = (e) => (MK[e.mark] || '') + (e.tier === 2 ? '★★' : e.tier === 1 ? '★' : '') + (e.lag ? '⏩' : '');
+    const st = (e) => window.GZ && window.GZ.icon ? window.GZ.icon(e) : (MK[e.mark] || '');   // 아이콘 하나만
     const row = (e) => `<div class="ep w"><div class="nm">${esc(e.name)} <span class="gst">${st(e)}</span><small>${esc(e.market)} · ${esc(e.sector)}</small></div>
       <div class="rt ${cls(e.emerg_date ? e.emerg_ret : e.r20 ?? e.now_ret)}">${e.emerg_date ? sign(e.emerg_ret) : e.r20 != null ? sign(e.r20) : sign(e.now_ret) + '<small> 현재</small>'}</div>
       <div class="dt">${e.start.slice(2).replace(/-/g, '.')} 신호${e.lag ? ` (GC ${e.lag}일째)` : ''} · ${Math.round(e.amount).toLocaleString('ko-KR')}억 · 이격도 ${dash(e.disp, '%')} · 당시 ${esc(e.status)}</div>
       <div class="ex">${e.emerg_date ? `🔴 ${md(e.emerg_date)} 비상 (${e.emerg_days}일째)` : e.crisis_date ? `🟠 ${md(e.crisis_date)} 위기 (${e.crisis_days}일째) · 비상 없음` : e.corr_date ? `⚠️ ${md(e.corr_date)} 조정만` : '<span class="dot g"></span>조정 없음'} · 고점 ${sign(e.max_gain)} (${e.peak_days}일째) · 상승추세 ${e.hold}일${e.result === 'ongoing' ? ' 유지 중' : ''}</div></div>`;
-    const tr = (k, v) => `<tr><td>${esc(k)}</td><td>${v.total}</td><td>${sign(v.max_gain_median)}</td><td class="${cls(v.r20_avg)}">${sign(v.r20_avg)}</td><td>${dash(v.crisis_rate, '%')}</td><td>${dash(v.emerg_rate, '%')}</td><td class="${cls(v.strat2_avg)}">${sign(v.strat2_avg)}</td></tr>`;
+    const tr = (k, v) => `<tr><td>${esc(k.replace('👑 왕관 (진짜 골든크로스, 정배열 아님)', '★ 진짜 골든크로스 (정배열 아님)').replace(/^🔥 /, '★ '))}</td><td>${v.total}</td><td>${sign(v.max_gain_median)}</td><td class="${cls(v.r20_avg)}">${sign(v.r20_avg)}</td><td>${dash(v.crisis_rate, '%')}</td><td>${dash(v.emerg_rate, '%')}</td><td class="${cls(v.strat2_avg)}">${sign(v.strat2_avg)}</td></tr>`;
     const order = ['💎 다이아몬드 (박스권 → 거래량 10배 저항선 돌파)', '🌱 조용한 상승 (거래대금 10억~1,000억 + 🚀 조건)', '🚀 로켓 (정배열 + 진짜 골든크로스)', '👑 왕관 (진짜 골든크로스, 정배열 아님)', '★ 별표만', '🔥 과열 (60일선 이격도 130%+)', '골든크로스 당일 신호', '⏩ 따라잡기 (골든크로스 며칠 뒤)', '★ 1,000억+', '★★ 2,000억+'];
     const years = [...new Set(d.episodes.map((e) => e.start.slice(0, 4)))].sort().reverse();
     const live = d.ongoing.filter((e) => !e.emerg_date);
