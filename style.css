@@ -341,3 +341,6 @@ button.sig .rcl{color:#1d4fa0;font-weight:600}
 .dot.s{background:#8a5cd6}.badge.sg{background:#efe7fb;color:#5b3a99}
 @media (prefers-color-scheme:dark){.badge.sg{background:#2c2240;color:#c7b0f0}}
 .nchip small b.up{color:var(--up,#d23)}.nchip small b.down{color:var(--down,#25c)}
+.mklg{margin:2px 0 8px;font-size:13px}.mklg summary{cursor:pointer;color:var(--sub,#666);font-size:12.5px}
+.mktb{width:100%;border-collapse:collapse;margin-top:6px}.mktb td,.mktb th{padding:4px 4px;vertical-align:top;text-align:left;line-height:1.45}
+.mktb th{font-size:12px;color:var(--sub,#777);font-weight:600;padding-top:8px;border-bottom:1px solid rgba(127,127,127,.2)}.mktb td:first-child{width:26px;text-align:center}
