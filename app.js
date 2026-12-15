@@ -4,8 +4,8 @@
   const stars = (r) => (r.gc === 2 ? '★★' : r.gc === 1 ? '★' : '');
   const MARK = {rocket: '🚀', crown: '👑', hot: '🔥', quiet: '🌱', diamond: '💎'}, RANK = {rocket: 0, crown: 1, hot: 3};
   const mk = (r) => MARK[r.mark] || '';
-  // 칩·목록에는 아이콘 하나만: 💎 다이아몬드 > 🚀 로켓 > 🌱 조용한 상승 > ★ 골든크로스 (👑·🔥·★★·⏩ 같은 세부는 종목 창에서)
-  const icon = (x) => (x.dia || x.mark === 'diamond' ? '💎' : x.mark === 'rocket' ? '🚀' : x.quiet || x.mark === 'quiet' ? '🌱' : x.gc || x.tier ? '★' : '');
+  // 칩·목록에는 아이콘 하나만: 💎 다이아몬드 > 🚀 로켓 > 🔁 정배열 복귀 > 🌱 조용한 상승 > ★ 골든크로스 (👑·🔥·★★·⏩ 같은 세부는 종목 창에서)
+  const icon = (x) => (x.dia || x.mark === 'diamond' ? '💎' : x.mark === 'rocket' ? '🚀' : x.re || x.mark === 'reentry' ? '🔁' : x.quiet || x.mark === 'quiet' ? '🌱' : x.gc || x.tier ? '★' : '');
   const rank = (r) => (r.mark in RANK ? RANK[r.mark] : 2);
   const STATE = {dwatch: {label: '👀 관찰'}, ok: {label: '유지'}, corr: {label: '⚠️ 조정'}, crisis: {label: '🟠 위기'}, emerg: {label: '🔴 비상'}, reclaim: {label: '📍 재돌파'}};
   const ST = {dwatch: -2, reclaim: -1, crisis: 0, corr: 1, ok: 2, emerg: 3};
@@ -80,6 +80,7 @@
     const gcs = rows.filter((r) => r.gc).sort((a, b) => (rank(a) - rank(b)) || (b.gc - a.gc) || byAmt(a, b));
     const qts = rows.filter((r) => r.quiet).sort(byAmt);
     const dms = rows.filter((r) => r.dia).sort(byAmt);
+    const res = rows.filter((r) => r.re).sort(byAmt);
     const sgs = (mk) => rows.filter((r) => r.sx && r.market === mk).sort((a, b) => b.sx - a.sx);
     const sgChip = (r) => `<small>${r.sx}배 <b class="${r.schg > 0 ? 'up' : r.schg < 0 ? 'down' : ''}">${r.schg > 0 ? '+' : ''}${r.schg}%</b></small>`;
     const nSg = rows.filter((r) => r.sx).length;
@@ -92,6 +93,7 @@
             <tr><th colspan="2">신호 — 이름 앞 아이콘은 하나만 붙습니다</th></tr>
             <tr><td>★</td><td><b>골든크로스</b> · 거래대금 1,000억+로 단기 상승 시작</td></tr>
             <tr><td>🚀</td><td><b>로켓</b> · ★ 중 가장 강한 것 (정배열 + 진짜 골든크로스)</td></tr>
+            <tr><td>🔁</td><td><b>정배열 복귀</b> · 장기 정배열인데 눌렸다가 5일선이 20일선을 다시 뚫음 (정배열 완성 전에 잡기)</td></tr>
             <tr><td>🌱</td><td><b>조용한 상승</b> · 🚀 조건인데 거래대금이 작음 (10억~1,000억)</td></tr>
             <tr><td>💎</td><td><b>다이아몬드</b> · 박스권을 거래량 10배로 돌파 → 3일 관찰</td></tr>
             <tr><th colspan="2">진행 상태 — 신호 뒤 20거래일, 왼쪽 글자</th></tr>
@@ -99,9 +101,12 @@
             <tr><td></td><td>📍 재돌파: 20일선을 살짝 깼다가 회복 · 👀 관찰: 💎 돌파 뒤 3일</td></tr>
             <tr><th colspan="2">참고 목록 — 신호 아님</th></tr>
             <tr><td>📢</td><td><b>거래량 급증</b> · 그날 거래가 평소(10일 평균)의 2배+ 몰린 종목</td></tr>
+            <tr><td></td><td><b>상위100 밖</b> · 신호가 떴던 종목은 거래대금이 줄어도 정배열인 동안 계속 목록에 남깁니다</td></tr>
           </table></details>
         <div class="sub-h"><span class="dot r"></span>★ 골든크로스 <span class="cnt">${gcs.length}</span><span class="hint">거래대금 1,000억+ · 🚀 = 그중 가장 강한 것</span></div>
         ${chips(gcs)}
+        <div class="sub-h"><span class="dot g"></span>🔁 정배열 복귀 <span class="cnt">${res.length}</span><span class="hint">장기 정배열 + 5일선 재돌파 · 과열 아님</span></div>
+        ${chips(res)}
         <div class="sub-h"><span class="dot q"></span>🌱 조용한 상승 <span class="cnt">${qts.length}</span><span class="hint">거래대금 10억~1,000억</span></div>
         ${chips(qts)}
         ${dms.length ? `<div class="sub-h"><span class="dot d"></span>💎 다이아몬드 <span class="cnt">${dms.length}</span><span class="hint">박스권 → 거래량 10배 저항선 돌파</span></div>${chips(dms, (r) => `<small>거래량 ${r.vx}배</small>`)}<p class="dwnote">👀 돌파한 날부터 <b>최소 3거래일</b>은 종가가 저항선 위를 지키는지 유의 깊게 지켜보세요. 과거 3일을 버틴 경우 그 뒤 20일 평균 +2.0%, 밀린 경우 −0.6%. 종목을 누르면 관찰 브리핑이 나옵니다.</p>` : ''}
@@ -116,7 +121,7 @@
           const rs = rows.filter((r) => r.status === st).sort(byAmt);
           if (!rs.length && st === '단기 정배열') return '';
           return `<details class="grp"${st === '정배열' ? ' open' : ''}><summary><span class="dot ${c}"></span>${title} <span class="cnt">${rs.length}</span></summary>
-            ${chips(rs, (r) => (r.status === N2 && r.lag ? `<small>${esc(r.lag)}</small>` : '') + (r.trend_start ? '<small class="tr">추세</small>' : ''))}</details>`;
+            ${chips(rs, (r) => ((r.status === N2 || r.follow) && r.lag ? `<small>${esc(r.follow ? '눌림' : r.lag)}</small>` : '') + (r.trend_start ? '<small class="tr">추세</small>' : ''))}</details>`;
         }).join('')}
       </section>`;
     const G = await sigData(d);
@@ -268,7 +273,7 @@
         <dt>단기 추세</dt><dd>${e.trend}</dd>
         <dt>위치</dt><dd>${e.posi}</dd>
         <dt>최근 흐름</dt><dd>${e.flow}</dd>
-        ${o.sig ? `<dt>최근 신호</dt><dd>${md(o.sig.d)} ${o.sig.mark === 'quiet' ? '🌱 조용한 상승' : o.sig.mark === 'diamond' ? '💎 다이아몬드' : o.sig.mark === 'rocket' ? '🚀 로켓' : '★ 골든크로스'}${o.sig.lag ? ` (골든크로스 ${o.sig.lag}일째에 조건 충족)` : ''}${sig ? ` → 지금 <b>${STATE[sig.state].label}</b> · 신호가 대비 ${pctf(sig.ret)} · 고점 대비 ${pctf(sig.dd)}${sig.end ? '' : ` · 다음 장중 <b>🔴 ${fmt(Math.ceil(sig.stop))}원</b> 이하면 비상`}` : o.sig.d === o.d ? ' — 오늘 새로 뜬 신호' : ' (추적 기간 20거래일 지남)'}</dd>` : ''}
+        ${o.sig ? `<dt>최근 신호</dt><dd>${md(o.sig.d)} ${o.sig.mark === 'quiet' ? '🌱 조용한 상승' : o.sig.mark === 'diamond' ? '💎 다이아몬드' : o.sig.mark === 'rocket' ? '🚀 로켓' : o.sig.mark === 'reentry' ? '🔁 정배열 복귀' : '★ 골든크로스'}${o.sig.lag ? ` (골든크로스 ${o.sig.lag}일째에 조건 충족)` : ''}${sig ? ` → 지금 <b>${STATE[sig.state].label}</b> · 신호가 대비 ${pctf(sig.ret)} · 고점 대비 ${pctf(sig.dd)}${sig.end ? '' : ` · 다음 장중 <b>🔴 ${fmt(Math.ceil(sig.stop))}원</b> 이하면 비상`}` : o.sig.d === o.d ? ' — 오늘 새로 뜬 신호' : ' (추적 기간 20거래일 지남)'}</dd>` : ''}
       </dl>
       ${track({close: o.c, ...Object.fromEntries(Object.entries(o.ma).map(([k, v]) => [`ma${k}`, v]))})}
       ${r && r.date !== o.d ? `<details class="grp"><summary>${md(r.date)} 기록 보기</summary>${cardHtml(r)}</details>` : ''}
@@ -277,7 +282,7 @@
   function cardHtml(r) {
     const dd = (x) => (x && x !== r.date ? `<em> ${md(x)}</em>` : '');
     return `<article class="stock">
-      <div class="st-top"><div>${r.gc ? `<span class="badge ${r.mark === 'rocket' ? 'rkt' : 'gcb'}">${r.mark === 'rocket' ? '🚀 로켓' : '★ 골든크로스'} · ${r.gc === 2 ? '2,000억+' : '1,000억+'}${r.mark === 'crown' ? ' · 진짜 골든크로스' : ''}${r.gclag ? ` · GC ${r.gclag}일째` : ''}</span>` : ''}${r.mark === 'hot' ? `<span class="badge hot">과열 주의 · 이격도 ${r.disp}%</span>` : ''}${r.quiet ? `<span class="badge qt">🌱 조용한 상승${r.qlag ? ` · GC ${r.qlag}일째` : ''}</span>` : ''}${r.sx ? `<span class="badge sg">거래량 급증 ${r.sx}배 (10일 평균 대비) · ${r.market === 'KOSPI' ? '코스피' : '코스닥'} ${r.srank}위</span>` : ''}${r.dia ? `<span class="badge dia">💎 저항선 ${fmt(r.res)}원 돌파 · 거래량 ${r.vx}배</span>` : ''}<span class="badge st">${esc(r.status)}</span>${r.status === N2 && r.lag ? `<span class="badge lag">${esc(r.lag)}</span>` : ''}${r.tracked ? '<span class="badge out">상위100 밖</span>' : ''}</div>
+      <div class="st-top"><div>${r.gc ? `<span class="badge ${r.mark === 'rocket' ? 'rkt' : 'gcb'}">${r.mark === 'rocket' ? '🚀 로켓' : '★ 골든크로스'} · ${r.gc === 2 ? '2,000억+' : '1,000억+'}${r.mark === 'crown' ? ' · 진짜 골든크로스' : ''}${r.gclag ? ` · GC ${r.gclag}일째` : ''}</span>` : ''}${r.mark === 'hot' ? `<span class="badge hot">과열 주의 · 이격도 ${r.disp}%</span>` : ''}${r.re ? '<span class="badge qt">🔁 정배열 복귀 · 장기 정배열 + 5일선 재돌파</span>' : ''}${r.follow ? '<span class="badge out">신호 뒤 추적 중</span>' : ''}${r.quiet ? `<span class="badge qt">🌱 조용한 상승${r.qlag ? ` · GC ${r.qlag}일째` : ''}</span>` : ''}${r.sx ? `<span class="badge sg">거래량 급증 ${r.sx}배 (10일 평균 대비) · ${r.market === 'KOSPI' ? '코스피' : '코스닥'} ${r.srank}위</span>` : ''}${r.dia ? `<span class="badge dia">💎 저항선 ${fmt(r.res)}원 돌파 · 거래량 ${r.vx}배</span>` : ''}<span class="badge st">${esc(r.status)}</span>${(r.status === N2 || r.follow) && r.lag ? `<span class="badge lag">${esc(r.lag)}</span>` : ''}${r.tracked ? '<span class="badge out">상위100 밖</span>' : ''}</div>
       <span class="st-meta">${r.rank ? `${r.rank}위` : ''}</span></div>
       <div class="nums">
         <div><span>거래대금</span><b>${fmt(r.amount_eok)}억</b>${r.amount_estimated ? '<em> 추정</em>' : ''}${dd(r.amount_date)}</div>
