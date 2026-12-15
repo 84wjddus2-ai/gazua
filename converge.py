@@ -157,6 +157,67 @@ def find_quiet(P, kdays):
     return out
 
 
+RE_ST, RE_DISP, RE_AMT = "정배열 복귀", 115, 100   # 🔁
+
+
+def find_reentry(P, kdays):
+    """🔁 정배열 복귀: 장기 정배열(60 > 100 > 200일선)은 그대로인데, 그날 5일선이 20일선을 다시 위로 뚫고
+    종가가 5·20·60·100·200일선 모두 위, 60일선 이격도 115% 이하(과열 아님), 거래대금 100억 이상.
+    눌렸던 상승 종목이 정배열을 다시 완성하기 전에 잡기 위한 신호 (예: 코스맥스 2026-11-16)."""
+    kset, last = set(kdays), kdays[-1]
+    out = []
+    for code, (x, p) in P.items():
+        ma, c, days, amt = p["ma"], p["c"], p["days"], p["amt"]
+        for i in range(1, len(days)):
+            if days[i] > last:
+                break
+            if days[i] not in kset or amt[i] < RE_AMT * 1e8:
+                continue
+            m = {n: ma[n][i] for n in s.MA_LIST}
+            b5, b20 = ma[5][i - 1], ma[20][i - 1]
+            if None in m.values() or None in (b5, b20):
+                continue
+            if not (b5 <= b20 and m[5] > m[20]):
+                continue
+            if not (m[60] > m[100] > m[200]) or c[i] <= max(m.values()) or c[i] / m[60] * 100 > RE_DISP:
+                continue
+            out.append(dict(code=code, x=x, p=p, i=i, amt=amt[i] / 1e8, lag=0, tier=0, mark="reentry"))
+    return out
+
+
+FOLLOW_WAIT = 25   # 신호 뒤 이 거래일 안에 정배열이 안 되면 추적 끝
+
+
+def follow_rows(sigs, kdays):
+    """신호(★·🚀·🌱·🔁·💎)가 뜬 종목은 상위 100 밖으로 밀려도 정배열인 날을 계속 기록한다.
+    신호 다음 날부터, 정배열이 된 뒤 이평선 배열이 깨지거나 종가가 20일선 아래로 내려오면 끝
+    (종가만 5일선 아래인 눌림은 '눌림'으로 표시하고 계속). 25거래일 안에 정배열이 안 되면 끝.
+    반환: {(날짜, 종목코드): (신호, 인덱스)}"""
+    kset, last = set(kdays), kdays[-1]
+    out = {}
+    for g in sigs:
+        p, i0 = g["p"], g["i"]
+        ma, c, days = p["ma"], p["c"], p["days"]
+        seen = False
+        for i in range(i0 + 1, len(days)):
+            if days[i] > last:
+                break
+            if days[i] not in kset:
+                continue
+            m = {n: ma[n][i] for n in s.MA_LIST}
+            if None in m.values():
+                break
+            lines = m[5] > m[20] > m[60] > m[100] > m[200]
+            if lines and c[i] > m[5]:                       # 정배열
+                seen = True
+                out.setdefault((iso(days[i]), g["code"]), (g, i, False))
+            elif seen and lines and c[i] >= m[20]:          # 이평선 배열은 그대로, 종가만 5일선 아래(눌림) → 계속 추적
+                out.setdefault((iso(days[i]), g["code"]), (g, i, True))
+            elif seen or i - i0 > FOLLOW_WAIT:              # 20일선 아래로 내려오거나 배열이 깨지면 끝
+                break
+    return out
+
+
 BOX, BOX_RNG, BOX_SPR, DVOL = 20, 20, 7, 10
 
 
@@ -282,6 +343,14 @@ def patch_gcross(P, kdays, sectors, known):
     sigs = find_signals(P, kdays)
     quiet = find_quiet(P, kdays)
     dia = find_diamond(P, kdays)
+    reent = find_reentry(P, kdays)
+    rby_month, re_count = {}, {}
+    for g in reent:
+        rby_month.setdefault(g["p"]["days"][g["i"]][:6], []).append(g)
+    fol = follow_rows(sigs + quiet + dia + reent, kdays)
+    fby_month = {}
+    for (D, code), v in fol.items():
+        fby_month.setdefault(D[:4] + D[5:7], []).append((D, code, v))
     sby_month = {}
     for g in find_surge(P, kdays):
         sby_month.setdefault(g["p"]["days"][g["i"]][:6], []).append(g)
@@ -300,9 +369,9 @@ def patch_gcross(P, kdays, sectors, known):
     for ym in sorted({d[:6] for d in kdays}):
         f = jd / f"{ym[:4]}-{ym[4:]}.json"
         rows = json.loads(f.read_text(encoding="utf-8"))["rows"] if f.exists() else []
-        rows = [r for r in rows if r["status"] not in (GC, QUIET, DIA, SURGE_ST)]
+        rows = [r for r in rows if r["status"] not in (GC, QUIET, DIA, SURGE_ST, RE_ST) and not r.get("follow")]
         for r in rows:
-            for k in ("gc", "crown", "rocket", "mark", "gclag", "disp", "quiet", "qlag", "dia", "vx", "res", "sx", "srank", "schg"):
+            for k in ("gc", "crown", "rocket", "mark", "gclag", "disp", "quiet", "qlag", "dia", "vx", "res", "sx", "srank", "schg", "re"):
                 r.pop(k, None)
         by = {}
         for r in rows:
@@ -372,6 +441,39 @@ def patch_gcross(P, kdays, sectors, known):
                 v = p["ma"][n][i]
                 row[f"ma{n}"] = round(v) if v is not None else None
             rows.append(row)
+        for g in rby_month.get(ym, []):
+            x, p, i = g["x"], g["p"], g["i"]
+            D = iso(p["days"][i])
+            g["disp"], g["full"], g["crown"] = grade(p, i)[1:]
+            re_count[D] = re_count.get(D, 0) + 1
+            have = by.get((D, g["code"]))
+            if have:
+                for r in have:
+                    r["re"] = 1
+                continue
+            row = dict(date=D, name=x["stockName"], code=g["code"], market=x["market"],
+                       sector=known.get(g["code"]) or sectors.get(g["code"], "-"), status=RE_ST, rank=None,
+                       amount_eok=round(g["amt"]), amount_date=D, amount_estimated=True,
+                       volume=int(p["v"][i]), volume_date=D, close=int(p["c"][i]), price_date=D, trend_start=False, re=1)
+            for n in s.MA_LIST:
+                v = p["ma"][n][i]
+                row[f"ma{n}"] = round(v) if v is not None else None
+            rows.append(row)
+            by.setdefault((D, g["code"]), []).append(row)
+        have_full = {(r["date"], r["code"]) for r in rows if r["status"] == "정배열"}
+        for D, code, (g, i, dip) in fby_month.get(ym, []):
+            if (D, code) in have_full:
+                continue
+            x, p = g["x"], g["p"]
+            row = dict(date=D, name=x["stockName"], code=code, market=x["market"],
+                       sector=known.get(code) or sectors.get(code, "-"), status="정배열", rank=None,
+                       amount_eok=round(p["amt"][i] / 1e8), amount_date=D, amount_estimated=True,
+                       volume=int(p["v"][i]), volume_date=D, close=int(p["c"][i]), price_date=D, trend_start=False,
+                       tracked=True, follow=1, **({"lag": "눌림(종가<5일선)"} if dip else {}))
+            for n in s.MA_LIST:
+                v = p["ma"][n][i]
+                row[f"ma{n}"] = round(v) if v is not None else None
+            rows.append(row)
         by = {}                                  # 위에서 새로 넣은 신호 행까지 포함해 다시 묶음(중복 행 방지)
         for r in rows:
             by.setdefault((r["date"], r["code"]), []).append(r)
@@ -395,12 +497,14 @@ def patch_gcross(P, kdays, sectors, known):
             by.setdefault((D, g["code"]), []).append(row)
         f.write_text(json.dumps({"rows": rows}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     sigs = [g for g in sigs if "tier" in g] + quiet + dia
+    same = {(g["code"], g["i"]) for g in sigs}
+    sigs += [g for g in reent if (g["code"], g["i"]) not in same]   # 같은 날 다른 신호가 있으면 🔁는 진행 추적에서 뺌(중복 방지)
 
     dp = s.DATA / "days.json"
     days = json.loads(dp.read_text(encoding="utf-8"))["rows"]
     have_days = {x["d"] for x in days}
     for x in days:
-        x["gc"], x["rk"], x["qt"], x["dm"] = gc_count.get(x["d"], 0), rk_count.get(x["d"], 0), qt_count.get(x["d"], 0), dm_count.get(x["d"], 0)
+        x["gc"], x["rk"], x["qt"], x["dm"], x["re"] = gc_count.get(x["d"], 0), rk_count.get(x["d"], 0), qt_count.get(x["d"], 0), dm_count.get(x["d"], 0), re_count.get(x["d"], 0)
     for D in sorted((set(gc_count) | set(qt_count) | set(dm_count)) - have_days):
         days.append(dict(d=D, scanned=None, al=0, nr=0, n2=0, sh=0, t=0, names=[], gc=gc_count.get(D, 0),
                          rk=rk_count.get(D, 0), qt=qt_count.get(D, 0), dm=dm_count.get(D, 0)))
@@ -440,7 +544,7 @@ def patch_gcross(P, kdays, sectors, known):
     if old.exists():
         old.unlink()
     last = kdays[-1]
-    em = {"rocket": "🚀", "crown": "👑", "hot": "🔥", "diamond": "💎", None: ""}
+    em = {"rocket": "🚀", "crown": "👑", "hot": "🔥", "diamond": "💎", "reentry": "🔁", None: ""}
     print(f"별표 신호 {len(sigs)}건 · {iso(last)}:",
           ", ".join(f"{em.get(g['mark'], '🌱')}{g['x']['stockName']}{'★★' if g['tier'] == 2 else '★' if g['tier'] else ''}{'⏩' if g['lag'] else ''}"
                     for g in sigs if g["p"]["days"][g["i"]] == last) or "없음")
@@ -646,10 +750,12 @@ def gc_analysis(sigs, kdays, end, sectors, known):
                 "1~3일": (1, 3), "4~5일": (4, 5), "6~10일": (6, 10), "11~20일": (11, 20),
                 "21~40일": (21, 40), "41일+": (41, 10 ** 6)}.items()})
 
+    reps = [e for e in eps if e["mark"] == "reentry"]
     qeps = [e for e in eps if e["mark"] == "quiet"]
     deps = [e for e in eps if e["mark"] == "diamond"]
-    eps = [e for e in eps if e["mark"] not in ("quiet", "diamond")]
+    eps = [e for e in eps if e["mark"] not in ("quiet", "diamond", "reentry")]
     groups = {
+        "🔁 정배열 복귀 (장기 정배열 + 5일선 재돌파 + 과열 아님)": reps,
         "💎 다이아몬드 (박스권 → 거래량 10배 저항선 돌파)": deps,
         "🌱 조용한 상승 (거래대금 10억~1,000억 + 🚀 조건)": qeps,
         "🚀 로켓 (정배열 + 진짜 골든크로스)": [e for e in eps if e["mark"] == "rocket"],

@@ -15,9 +15,9 @@ const days = JSON.parse(fs.readFileSync('docs/data/days.json', 'utf8')).rows;
 const day = days[days.length - 1];
 const d = day.d;
 const rows = JSON.parse(fs.readFileSync(`docs/data/j/${d.slice(0, 7)}.json`, 'utf8')).rows.filter((r) => r.date === d);
-const MARKS = {rocket: '🚀', quiet: '🌱', diamond: '💎'}, RANK = {rocket: 0, crown: 1, hot: 3};
+const MARKS = {rocket: '🚀', quiet: '🌱', diamond: '💎', reentry: '🔁'}, RANK = {rocket: 0, crown: 1, hot: 3};
 // 아이콘은 하나만: 💎 > 🚀 > 🌱 > ★ (앱과 같음)
-const icon = (r) => (r.dia || r.mark === 'diamond' ? '💎' : r.mark === 'rocket' ? '🚀' : r.quiet || r.mark === 'quiet' ? '🌱' : r.gc ? '★' : '');
+const icon = (r) => (r.dia || r.mark === 'diamond' ? '💎' : r.mark === 'rocket' ? '🚀' : r.re ? '🔁' : r.quiet || r.mark === 'quiet' ? '🌱' : r.gc ? '★' : '');
 const tag = (r) => icon(r) + r.name;
 const names = (st, n = 4) => {
   const rs = rows.filter((r) => r.status === st).sort((a, b) => (!!a.tracked - !!b.tracked) || b.amount_eok - a.amount_eok);
@@ -54,6 +54,8 @@ try {
 } catch (e) { /* 신호 경로 없으면 생략 */ }
 const parts = [];
 if (gcs.length) parts.push(`새 신호 ${gcs.slice(0, 5).join(', ')}${gcs.length > 5 ? ' 외' : ''}`);
+const rts = rows.filter((r) => r.re).sort((a, b) => b.amount_eok - a.amount_eok).map((r) => '🔁' + r.name);
+if (rts.length) parts.push(`정배열 복귀 ${rts.slice(0, 4).join(', ')}${rts.length > 4 ? ' 외' : ''}`);
 const qts = rows.filter((r) => r.quiet).sort((a, b) => b.amount_eok - a.amount_eok).map((r) => '🌱' + r.name);
 const dms = rows.filter((r) => r.dia).sort((a, b) => b.amount_eok - a.amount_eok).map((r) => '💎' + r.name);
 if (dms.length) parts.push(`다이아몬드 ${dms.slice(0, 4).join(', ')}${dms.length > 4 ? ' 외' : ''}(3일 관찰 시작)`);
