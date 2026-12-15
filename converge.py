@@ -185,6 +185,42 @@ def find_reentry(P, kdays):
     return out
 
 
+CAND_ST = "꾸준 상승 후보"   # 🌿
+
+
+def find_cand(P, kdays):
+    """🌿 꾸준 상승 후보(관심 목록): 그날 최근 60거래일 수익률이 전체 종목 상위 10%(상대강도) 이면서
+    건강한 정배열(종가 > 5 > 20 > 60 > 100 > 200일선, 60일선 이격도 115% 이하, 20일선이 5거래일 전보다 높음),
+    최근 20일 평균 거래대금 30억 이상. 신호처럼 하루만이 아니라 조건을 만족하는 날마다 목록에 오른다.
+    과거(2025~): 5일 안 '꾸준한 상승(40일 +20%, 고점 대비 -12% 이내)' 시작 10.5% — 아무 날(3.9%)의 2.7배"""
+    kset, last = set(kdays), kdays[-1]
+    r60 = {}
+    for code, (x, p) in P.items():
+        c, days = p["c"], p["days"]
+        for i in range(60, len(days)):
+            if days[i] > last:
+                break
+            if days[i] in kset and c[i - 60] > 0:
+                r60.setdefault(days[i], []).append(c[i] / c[i - 60])
+    cut = {d: sorted(v)[int(len(v) * 0.9)] for d, v in r60.items() if len(v) > 50}
+    out = []
+    for code, (x, p) in P.items():
+        ma, c, days, amt = p["ma"], p["c"], p["days"], p["amt"]
+        for i in range(60, len(days)):
+            if days[i] > last:
+                break
+            d = days[i]
+            if d not in cut or c[i] / c[i - 60] < cut[d] or sum(amt[i - 19:i + 1]) / 20 < 30e8:
+                continue
+            m = [ma[n][i] for n in s.MA_LIST]
+            if None in m or ma[20][i - 5] is None or not (c[i] > m[0] > m[1] > m[2] > m[3] > m[4]):
+                continue
+            if c[i] / m[2] * 100 > 115 or m[1] <= ma[20][i - 5]:
+                continue
+            out.append(dict(code=code, x=x, p=p, i=i, r60=round((c[i] / c[i - 60] - 1) * 100, 1)))
+    return out
+
+
 FOLLOW_WAIT = 25   # 신호 뒤 이 거래일 안에 정배열이 안 되면 추적 끝
 
 
@@ -344,6 +380,9 @@ def patch_gcross(P, kdays, sectors, known):
     quiet = find_quiet(P, kdays)
     dia = find_diamond(P, kdays)
     reent = find_reentry(P, kdays)
+    cby_month, cd_count = {}, {}
+    for g in find_cand(P, kdays):
+        cby_month.setdefault(g["p"]["days"][g["i"]][:6], []).append(g)
     rby_month, re_count = {}, {}
     for g in reent:
         rby_month.setdefault(g["p"]["days"][g["i"]][:6], []).append(g)
@@ -369,9 +408,9 @@ def patch_gcross(P, kdays, sectors, known):
     for ym in sorted({d[:6] for d in kdays}):
         f = jd / f"{ym[:4]}-{ym[4:]}.json"
         rows = json.loads(f.read_text(encoding="utf-8"))["rows"] if f.exists() else []
-        rows = [r for r in rows if r["status"] not in (GC, QUIET, DIA, SURGE_ST, RE_ST) and not r.get("follow")]
+        rows = [r for r in rows if r["status"] not in (GC, QUIET, DIA, SURGE_ST, RE_ST, CAND_ST) and not r.get("follow")]
         for r in rows:
-            for k in ("gc", "crown", "rocket", "mark", "gclag", "disp", "quiet", "qlag", "dia", "vx", "res", "sx", "srank", "schg", "re"):
+            for k in ("gc", "crown", "rocket", "mark", "gclag", "disp", "quiet", "qlag", "dia", "vx", "res", "sx", "srank", "schg", "re", "cand", "r60"):
                 r.pop(k, None)
         by = {}
         for r in rows:
@@ -474,6 +513,27 @@ def patch_gcross(P, kdays, sectors, known):
                 v = p["ma"][n][i]
                 row[f"ma{n}"] = round(v) if v is not None else None
             rows.append(row)
+        by = {}
+        for r in rows:
+            by.setdefault((r["date"], r["code"]), []).append(r)
+        for g in cby_month.get(ym, []):                 # 🌿 꾸준 상승 후보
+            x, p, i = g["x"], g["p"], g["i"]
+            D = iso(p["days"][i])
+            cd_count[D] = cd_count.get(D, 0) + 1
+            have = by.get((D, g["code"]))
+            if have:
+                for r in have:
+                    r.update(cand=1, r60=g["r60"])
+                continue
+            row = dict(date=D, name=x["stockName"], code=g["code"], market=x["market"],
+                       sector=known.get(g["code"]) or sectors.get(g["code"], "-"), status=CAND_ST, rank=None,
+                       amount_eok=round(p["amt"][i] / 1e8), amount_date=D, amount_estimated=True,
+                       volume=int(p["v"][i]), volume_date=D, close=int(p["c"][i]), price_date=D, trend_start=False,
+                       cand=1, r60=g["r60"])
+            for n in s.MA_LIST:
+                v = p["ma"][n][i]
+                row[f"ma{n}"] = round(v) if v is not None else None
+            rows.append(row)
         by = {}                                  # 위에서 새로 넣은 신호 행까지 포함해 다시 묶음(중복 행 방지)
         for r in rows:
             by.setdefault((r["date"], r["code"]), []).append(r)
@@ -504,7 +564,7 @@ def patch_gcross(P, kdays, sectors, known):
     days = json.loads(dp.read_text(encoding="utf-8"))["rows"]
     have_days = {x["d"] for x in days}
     for x in days:
-        x["gc"], x["rk"], x["qt"], x["dm"], x["re"] = gc_count.get(x["d"], 0), rk_count.get(x["d"], 0), qt_count.get(x["d"], 0), dm_count.get(x["d"], 0), re_count.get(x["d"], 0)
+        x["gc"], x["rk"], x["qt"], x["dm"], x["re"], x["cd"] = gc_count.get(x["d"], 0), rk_count.get(x["d"], 0), qt_count.get(x["d"], 0), dm_count.get(x["d"], 0), re_count.get(x["d"], 0), cd_count.get(x["d"], 0)
     for D in sorted((set(gc_count) | set(qt_count) | set(dm_count)) - have_days):
         days.append(dict(d=D, scanned=None, al=0, nr=0, n2=0, sh=0, t=0, names=[], gc=gc_count.get(D, 0),
                          rk=rk_count.get(D, 0), qt=qt_count.get(D, 0), dm=dm_count.get(D, 0)))
@@ -637,7 +697,7 @@ def write_now(P, kdays, sectors, known, sigs):
     for ym in sorted({d[:6] for d in kdays[-20:]}):            # 📢 거래량 급증 종목도 누르면 현재 상태가 보이게
         f = s.DATA / "j" / f"{ym[:4]}-{ym[4:]}.json"
         if f.exists():
-            codes |= {r["code"] for r in json.loads(f.read_text(encoding="utf-8"))["rows"] if r.get("sx")}
+            codes |= {r["code"] for r in json.loads(f.read_text(encoding="utf-8"))["rows"] if r.get("sx") or r.get("cand") or r.get("follow")}
     last_sig = {}
     for g in sigs:
         d = g["p"]["days"][g["i"]]

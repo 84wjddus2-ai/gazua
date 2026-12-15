@@ -56,6 +56,8 @@ const parts = [];
 if (gcs.length) parts.push(`새 신호 ${gcs.slice(0, 5).join(', ')}${gcs.length > 5 ? ' 외' : ''}`);
 const rts = rows.filter((r) => r.re).sort((a, b) => b.amount_eok - a.amount_eok).map((r) => '🔁' + r.name);
 if (rts.length) parts.push(`정배열 복귀 ${rts.slice(0, 4).join(', ')}${rts.length > 4 ? ' 외' : ''}`);
+const cds = rows.filter((r) => r.cand).sort((a, b) => b.r60 - a.r60).map((r) => r.name);
+if (cds.length) parts.push(`🌿꾸준 상승 후보 ${cds.length}(${cds.slice(0, 3).join(', ')}${cds.length > 3 ? ' 외' : ''})`);
 const qts = rows.filter((r) => r.quiet).sort((a, b) => b.amount_eok - a.amount_eok).map((r) => '🌱' + r.name);
 const dms = rows.filter((r) => r.dia).sort((a, b) => b.amount_eok - a.amount_eok).map((r) => '💎' + r.name);
 if (dms.length) parts.push(`다이아몬드 ${dms.slice(0, 4).join(', ')}${dms.length > 4 ? ' 외' : ''}(3일 관찰 시작)`);
