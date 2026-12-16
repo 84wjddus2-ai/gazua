@@ -52,25 +52,24 @@ try {
     else if (lv[k] === '1' && (k === 0 || lv[k - 1] === '0')) crisis.push(nm);
   }
 } catch (e) { /* 신호 경로 없으면 생략 */ }
-const parts = [];
-if (gcs.length) parts.push(`새 신호 ${gcs.slice(0, 5).join(', ')}${gcs.length > 5 ? ' 외' : ''}`);
 const rts = rows.filter((r) => r.re).sort((a, b) => b.amount_eok - a.amount_eok).map((r) => '🔁' + r.name);
-if (rts.length) parts.push(`정배열 복귀 ${rts.slice(0, 4).join(', ')}${rts.length > 4 ? ' 외' : ''}`);
 const cds = rows.filter((r) => r.cand).sort((a, b) => b.r60 - a.r60).map((r) => r.name);
-if (cds.length) parts.push(`🌿꾸준 상승 후보 ${cds.length}(${cds.slice(0, 3).join(', ')}${cds.length > 3 ? ' 외' : ''})`);
 const qts = rows.filter((r) => r.quiet).sort((a, b) => b.amount_eok - a.amount_eok).map((r) => '🌱' + r.name);
 const dms = rows.filter((r) => r.dia).sort((a, b) => b.amount_eok - a.amount_eok).map((r) => '💎' + r.name);
-if (dms.length) parts.push(`다이아몬드 ${dms.slice(0, 4).join(', ')}${dms.length > 4 ? ' 외' : ''}(3일 관찰 시작)`);
-if (dwatch.length) parts.push(`💎관찰 ${dwatch.slice(0, 4).join(', ')}${dwatch.length > 4 ? ' 외' : ''}`);
-if (qts.length) parts.push(`조용한 상승 ${qts.slice(0, 4).join(', ')}${qts.length > 4 ? ' 외' : ''}`);
-if (emerg.length) parts.push(`🔴비상(탈출) ${emerg.slice(0, 4).join(', ')}${emerg.length > 4 ? ' 외' : ''}`);
-if (crisis.length) parts.push(`🟠위기 ${crisis.slice(0, 4).join(', ')}${crisis.length > 4 ? ' 외' : ''}`);
-if (reclaim.length) parts.push(`📍20일선 재돌파 ${reclaim.slice(0, 4).join(', ')}${reclaim.length > 4 ? ' 외' : ''}`);
 const sg = (mk) => rows.filter((r) => r.sx && r.market === mk).sort((a, b) => b.sx - a.sx).slice(0, 3).map((r) => `${r.name} ${r.sx}배`);
-if (rows.some((r) => r.sx)) parts.push(`거래량 급증 코스피 ${sg('KOSPI').join(', ') || '-'} / 코스닥 ${sg('KOSDAQ').join(', ') || '-'}`);
-parts.push(`정배열 ${names('정배열')}`, `직전 ${names('정배열 직전', 3)}`, `직전(기타) ${day.n2}`);
-if (conv.length) parts.push(`수렴 시작 ${conv.slice(0, 3).join(', ')}`);
-const payload = JSON.stringify({ title: `가즈아!! · ${md} 정배열 일지`, body: parts.join(' · '), url: './', badge: 1, tag: `gazua-${d}` });
+// 초보자용 짧은 브리핑: 주목(검증된 신호만) · 조심 · 정배열 수
+const best = {};
+const RK = (r) => (r.re ? 0 : r.cand ? 1 : r.mark === 'rocket' && r.gc ? 2 : r.quiet ? 3 : 9);
+const IC = ['🔁', '🌿', '🚀', '🌱'];
+for (const r of rows) { const k = RK(r); if (k < 9 && (!best[r.code] || k < best[r.code].k)) best[r.code] = {r, k}; }
+const picks = Object.values(best).sort((a, b) => a.k - b.k || b.r.amount_eok - a.r.amount_eok).map((x) => IC[x.k] + x.r.name);
+const warn = [...emerg.map((n) => '🔴' + n), ...crisis.map((n) => '🟠' + n)];
+const parts = [];
+parts.push(picks.length ? `👀주목 ${picks.slice(0, 3).join(', ')}${picks.length > 3 ? ` 외 ${picks.length - 3}` : ''}` : '👀주목 없음(쉬어 가기)');
+if (warn.length) parts.push(`⚠️조심 ${warn.slice(0, 3).join(', ')}${warn.length > 3 ? ` 외 ${warn.length - 3}` : ''}`);
+if (dwatch.length) parts.push(`🟡💎관찰 ${dwatch.slice(0, 2).join(', ')}`);
+parts.push(`정배열 ${day.al}`);
+const payload = JSON.stringify({ title: `가즈아!! · ${md} 브리핑`, body: parts.join(' · '), url: './', badge: 1, tag: `gazua-${d}` });
 
 let subs = JSON.parse(PUSH_SUBSCRIPTIONS);
 if (!Array.isArray(subs)) subs = [subs];
