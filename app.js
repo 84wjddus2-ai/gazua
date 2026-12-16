@@ -305,6 +305,10 @@
   // 내 종목(my.js)이 쓰는 도구
   window.GZ = {icon, diaOf, diaWatch, select, nowData, sigData, active, explain, openStock, closeSheet, md, fmt, pctf, esc, ud, STATE, MARK};
   addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
+  document.querySelector('.tab[data-v="journal"]')?.addEventListener('click', () => { if (sel) brief(sel); });
+  try { if (localStorage.getItem('gazua.adv') === '1') $('adv').open = true; } catch (e) { /* 무시 */ }
+  $('adv')?.addEventListener('toggle', () => { try { localStorage.setItem('gazua.adv', $('adv').open ? '1' : '0'); } catch (e) { /* 무시 */ } });
+  $('brief')?.addEventListener('click', (e) => { const b = e.target.closest('[data-code]'); if (b) openStock(b.dataset.code); });
   $('lists').addEventListener('click', (e) => { const b = e.target.closest('[data-code]'); if (b) openStock(b.dataset.code); });
 
   // ── 날짜별 막대 ──
@@ -319,9 +323,86 @@
     $('chart').scrollLeft = 1e6;
   }
 
+
+  // ── 첫 화면: 오늘의 브리핑 (초보자용) ──
+  //  ① 내 종목 점검 ② 오늘 주목할 종목(검증된 신호만, 최대 5) ③ 조심할 것
+  const PICK = {
+    re: {ic: '🔁', rank: 0, why: '쉬던 상승 종목이 다시 오르기 시작했어요 (장기 정배열 + 5일선 재돌파)', past: '과거 20일 평균 +4.3% · 오른 비율 53%'},
+    cand: {ic: '🌿', rank: 1, why: (r) => `최근 60일 +${r.r60}%로 시장 상위 10%, 과열 없이 정배열 유지 중`, past: '꾸준한 상승으로 이어진 비율이 보통의 2.7배'},
+    rocket: {ic: '🚀', rank: 2, why: (r) => `정배열 종목에 제대로 된 상승 신호 (거래대금 ${fmt(r.amount_eok)}억)`, past: '과거 20일 평균 +2.6% · 오른 비율 45%'},
+    quiet: {ic: '🌱', rank: 3, why: '거래는 적지만 🚀와 같은 상승 신호', past: '과거 20일 평균 +2.2% · 오른 비율 45%'},
+  };
+  const kindOf = (r) => (r.re ? 're' : r.cand ? 'cand' : r.mark === 'rocket' && r.gc ? 'rocket' : r.quiet ? 'quiet' : null);
+  const bItem = (light, code, name, line, sub) => `<button class="bi" data-code="${esc(code)}"><span class="lt">${light}</span><span class="bt"><b>${name}</b><span>${line}</span>${sub ? `<small>${sub}</small>` : ''}</span><span class="go">›</span></button>`;
+
+  async function brief(d) {
+    const el = $('brief');
+    if (!el) return;
+    const latest = dates().at(-1);
+    const all = await month(d.slice(0, 7));
+    if (sel !== d) return;
+    const rows = (all || []).filter((r) => r.date === d);
+    // ② 주목: 종목당 가장 좋은 신호 하나
+    const best = {};
+    for (const r of rows) {
+      const k = kindOf(r);
+      if (k && (!best[r.code] || PICK[k].rank < PICK[best[r.code].k].rank)) best[r.code] = {r, k};
+    }
+    const picks = Object.values(best).sort((a, b) => PICK[a.k].rank - PICK[b.k].rank || b.r.amount_eok - a.r.amount_eok);
+    const top = picks.slice(0, 5);
+    const pickHtml = top.length ? top.map(({r, k}) => {
+      const P = PICK[k], why = typeof P.why === 'function' ? P.why(r) : P.why;
+      const line = k === 'cand' ? `기준: 20일선 ${fmt(r.ma20)}원 아래로 내려오면 후보에서 빠져요` : `기준: ${fmt(Math.ceil(r.close * 0.93))}원(−7%) 아래로 내려오면 신호 무효`;
+      return bItem('🟢', r.code, `${P.ic} ${esc(r.name)}`, why, `${line} · ${P.past}`);
+    }).join('') + (picks.length > 5 ? `<p class="bmore">그 밖에 ${picks.length - 5}종목은 ‘전체 보기’에 있어요.</p>` : '')
+      : '<p class="bnone">오늘은 검증된 신호가 없어요. 쉬어 가는 것도 전략입니다.</p>';
+    // ③ 조심 + 🟡 지켜보기 (진행 중인 신호 상태)
+    const G = await sigData(d);
+    if (sel !== d) return;
+    const act = G ? active(G, d) : [];
+    const warn = [], watch = [];
+    const seen = new Set();
+    act.sort((x, y) => (x.state === 'emerg' ? 0 : 1) - (y.state === 'emerg' ? 0 : 1));
+    for (const a of act) {
+      if (seen.has(a.code)) continue;
+      const lv = a.lv || '', newCrisis = a.state === 'crisis' && (a.n === 1 || lv[a.n - 2] === '0');   // 오늘 처음 20일선 아래로
+      if ((a.state === 'emerg' && a.endDate === d) || (!a.end && newCrisis)) seen.add(a.code);
+      if (a.state === 'emerg' && a.endDate === d) warn.push(bItem('🔴', a.code, `${icon(a)} ${esc(a.name)}`, `비상 — 신호가 대비 ${pctf(a.ret)} · 고점 대비 ${pctf(a.dd)}, 정리 신호`, `${md(a.date)} 신호 · 기계적으로 정리하는 게 원칙`));
+      else if (!a.end && newCrisis) warn.push(bItem('🟠', a.code, `${icon(a)} ${esc(a.name)}`, '오늘 20일선 아래로 내려왔어요 — 비중 줄이기 검토', `${md(a.date)} 신호 · ${fmt(Math.ceil(a.stop))}원 이하면 비상`));
+      else if (!a.end && (a.state === 'dwatch' || a.state === 'corr' || a.state === 'reclaim')) watch.push(`${icon(a)}${esc(a.name)}${a.state === 'dwatch' ? ' (💎 관찰)' : a.state === 'corr' ? ' (조정)' : ' (재돌파)'}`);
+    }
+    for (const r of rows.filter((x) => x.mark === 'hot' && x.gc)) warn.push(bItem('🔴', r.code, `★ ${esc(r.name)}`, `과열 — 60일선보다 ${r.disp - 100}% 위, 추격 금지`, '과거 과열 신호는 20일 평균 −3.8%'));
+    // ① 내 종목
+    let myHtml = '';
+    const chk = window.GZmy && window.GZmy.check ? await window.GZmy.check() : null;
+    if (sel !== d) return;
+    if (chk == null) myHtml = '<p class="bnone">내 종목 상태를 불러오지 못했어요.</p>';
+    else if (!chk.length) myHtml = '<p class="bnone">산 종목을 💼 내 종목에 기록하면, 위험한 종목을 여기서 먼저 알려 드려요.</p>';
+    else {
+      const bad = chk.filter((x) => x.tone !== 'ok' && x.tone !== 'mute');
+      const L = {bad: '🔴', warn: '🟠', ok: '🟢', mute: '⚪'};
+      myHtml = (bad.length ? bad : chk.slice(0, 1)).slice(0, 3).map((x) => bItem(L[x.tone], x.h.code, esc(x.h.name), x.text, x.pnl != null ? `수익률 ${pctf(x.pnl)}` : '')).join('')
+        + (bad.length ? (chk.length > bad.length ? `<p class="bmore">나머지 ${chk.length - bad.length}종목은 이상 없음</p>` : '') : `<p class="bmore">보유 ${chk.length}종목 모두 이상 없음</p>`);
+      if (d !== latest) myHtml = '<p class="bmore">내 종목 점검은 항상 최신 종가 기준이에요.</p>' + myHtml;
+    }
+    const guide = (() => { try { return !localStorage.getItem('gazua.guide.v1'); } catch (e) { return false; } })();
+    el.innerHTML = `
+      ${guide ? `<div class="bguide"><b>👋 이 앱 보는 법</b>
+        <ol><li><b>내 종목</b>에 위험 표시(🔴🟠)가 있는지 먼저 봅니다.</li><li><b>오늘 주목할 종목</b>(🟢)을 눌러 설명을 읽어 봅니다.</li><li>샀다면 💼에 기록하고, 알려 주는 <b>비상 가격</b>을 꼭 지킵니다.</li></ol>
+        <p>원칙: 과열 종목 추격 금지 · 비상 가격에선 기계적으로 정리 · 신호 하나만 믿고 몰빵 금지</p>
+        <button class="btn" id="guideok">알겠어요</button></div>` : ''}
+      <h2 class="btitle">${md(d)} 브리핑${d === latest ? '' : ' <small>(지난 날짜)</small>'}</h2>
+      <section class="bcard"><h3>① 💼 내 종목 점검</h3>${myHtml}</section>
+      <section class="bcard"><h3>② 👀 오늘 주목할 종목 <span class="cnt">${Math.min(picks.length, 5)}</span></h3>${pickHtml}
+        ${watch.length ? `<p class="bwatch">🟡 지켜보는 중: ${watch.slice(0, 6).join(', ')}${watch.length > 6 ? ' 외' : ''}</p>` : ''}</section>
+      <section class="bcard"><h3>③ ⚠️ 조심할 것 <span class="cnt">${warn.length}</span></h3>${warn.length ? warn.slice(0, 5).join('') + (warn.length > 5 ? `<p class="bmore">그 밖에 ${warn.length - 5}종목</p>` : '') : '<p class="bnone">오늘 새로 위험해진 신호는 없어요. (계속 위기인 종목은 ‘전체 보기 → 진행 중인 신호’에)</p>'}</section>
+      <p class="bnote">🟢 관심 · 🟡 지켜보기 · 🟠 비중 점검 · 🔴 조심/정리. 기술적 분류일 뿐 매수 추천이 아닙니다.</p>`;
+    $('guideok')?.addEventListener('click', () => { try { localStorage.setItem('gazua.guide.v1', '1'); } catch (e) { /* 저장 불가 */ } brief(d); });
+  }
+
   function select(d) {
     sel = d; view = [+d.slice(0, 4), +d.slice(5, 7)];
-    summary(d); calendar(); lists(d); chart();
+    summary(d); calendar(); lists(d); chart(); brief(d);
   }
 
   $('days').addEventListener('click', (e) => { const b = e.target.closest('.day'); if (b && !b.disabled) { select(b.dataset.d); $('dayTitle').scrollIntoView({behavior: 'smooth'}); } });

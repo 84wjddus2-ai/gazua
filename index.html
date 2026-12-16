@@ -28,6 +28,8 @@
   <button class="tab" data-v="my" role="tab" aria-selected="false">💼 내 종목</button>
 </nav>
 <main class="app" id="v-journal">
+  <div id="brief"><p class="none">불러오는 중…</p></div>
+  <details class="adv" id="adv"><summary>🔎 전체 보기 <small>달력 · 모든 신호 · 진행 중인 신호 · 이평선 배열</small></summary>
   <section class="stats">
     <div class="stat r"><span>★ 새 신호</span><b id="s-gc">-</b></div>
     <div class="stat k"><span>🚀 로켓</span><b id="s-rk">-</b></div>
@@ -54,9 +56,10 @@
     <summary>📊 날짜별 정배열 기록 그래프</summary>
     <div id="chart" class="chart"></div>
   </details>
+  </details>
 
   <footer class="foot">
-    <p class="howto">종목 이름을 누르면 그 종목의 <b>지금 상태 설명</b>이 열립니다. 아이콘 뜻은 ‘오늘 새 신호’의 <b>❔ 표시 한눈에</b>에 있습니다.</p>
+    <p class="howto">처음엔 위의 <b>브리핑</b>만 보셔도 됩니다. 종목 이름을 누르면 그 종목의 <b>지금 상태 설명</b>이 열립니다. 아이콘 뜻은 ‘오늘 새 신호’의 <b>❔ 표시 한눈에</b>에 있습니다.</p>
     <details class="box fold"><summary>📖 표시 기준 보기</summary>
     <p><b>기준</b> 코스피+코스닥 거래대금 상위 100 (ETF·ETN·스팩 제외, 우선주 포함), 종가 기준 5·20·60·100·200일 단순이동평균.</p>
     <p><span class="dot g"></span>정배열: 종가 &gt; 5 &gt; 20 &gt; 60 &gt; 100 &gt; 200일선 · <span class="dot y"></span>정배열 직전: 200일선만 아직 위 · <span class="dot o"></span>정배열 직전(기타): 종가 &gt; 5일선, 200일선은 맨 아래 제자리, 5·20·60·100일선 중 1~2개만 자리가 어긋남(카드에 ‘60일선 아래’, ‘5·20일선 아래’처럼 표시). 5·20일선이 위에 남은 경우(꺾이는 눌림)는 제외 · <span class="dot s"></span>단기 정배열: 신규상장이라 장기선 없음 · <b>추세 시작</b>: 정배열이 10거래일 안에 완성되고 20·60일선 우상향.</p>
@@ -73,7 +76,7 @@
     <p><b>진행 중인 신호</b>: 최근 20거래일 안의 신호가 그날 어떤 상태인지 보여 줍니다. <b>유지</b> → <b>⚠️ 조정</b>(고점 대비 -7%, 20일선 위: 상승추세 안의 조정. 20일선까지 남은 거리를 함께 보여 주고, 3% 미만이면 ‘20일선 임박’ — 과거에 이 경우 84%가 곧바로 20일선을 이탈) → <b>🟠 위기</b>(종가가 20일선 아래: 비중 조정 필요, 다시 올라오면 해제) → <b>🔴 비상</b>(신호가 대비 -7% 또는 고점 대비 -10% 중 먼저 온 날: 탈출, 그 신호는 끝). <b>📍 재돌파</b>(🚀·🌱만): 20일선을 살짝(−3% 안) 깼다가 다시 20일선 위로 올라선 날. 과거 🚀 기준 그 뒤 20거래일 안에 직전 고점 회복 49% · 20일선 −3% 붕괴 47%.</p>
     </details>
     <p class="warn">기술적 분류일 뿐 매수 추천이 아닙니다.</p>
-    <p class="ver">앱 버전 2026-12-15 🌿</p>
+    <p class="ver">앱 버전 2026-12-16 브리핑</p>
   </footer>
 </main>
 <main class="app" id="v-analysis" hidden>

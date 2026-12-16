@@ -261,5 +261,24 @@
     render(code);
   }
   addEventListener('gz:my', () => render());
-  window.GZmy = {has: (code) => read().hold.some((h) => h.code === code), startAdd, show};
+  // 첫 화면 브리핑용: 보유 종목을 위험한 순서로 (🔴 비상 가격 도달 → 🟠 비상 가격 3% 안·20일선 아래 → 🟢 정상)
+  async function check() {
+    const v = read();
+    if (!v.hold.length) return [];
+    const N = await G().nowData();
+    if (!N) return null;
+    return v.hold.map((h) => {
+      const o = N[h.code];
+      if (!o) return {h, tone: 'mute', text: '현재 상태 자료 없음'};
+      const gd = guard(h, o, N._days), pnl = (o.c / h.buyPrice - 1) * 100, st = o.key ? o.key.split('|') : [];
+      const dw = G().diaOf && G().diaOf(o, N);
+      let tone = 'ok', text = `이상 없음 · 비상 가격 ${Math.ceil(gd.stop).toLocaleString('ko-KR')}원까지 ${Math.abs(gd.gap).toFixed(1)}%`;
+      if (gd.hit) { tone = 'bad'; text = `비상 가격(${Math.ceil(gd.stop).toLocaleString('ko-KR')}원) 도달 — 정리를 검토할 때입니다`; }
+      else if (gd.gap > -3) { tone = 'warn'; text = `비상 가격 ${Math.ceil(gd.stop).toLocaleString('ko-KR')}원까지 ${Math.abs(gd.gap).toFixed(1)}% — 가까워요`; }
+      else if (st[1] === 'B') { tone = 'warn'; text = '20일선 아래로 내려옴 — 비중 점검 구간'; }
+      else if (dw && dw.tone === 'bad') { tone = 'warn'; text = dw.title; }
+      return {h, o, pnl, tone, text};
+    }).sort((a, b) => ({bad: 0, warn: 1, ok: 2, mute: 3}[a.tone] - {bad: 0, warn: 1, ok: 2, mute: 3}[b.tone]));
+  }
+  window.GZmy = {has: (code) => read().hold.some((h) => h.code === code), startAdd, show, check};
 })();

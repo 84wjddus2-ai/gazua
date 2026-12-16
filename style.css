@@ -344,3 +344,22 @@ button.sig .rcl{color:#1d4fa0;font-weight:600}
 .mklg{margin:2px 0 8px;font-size:13px}.mklg summary{cursor:pointer;color:var(--sub,#666);font-size:12.5px}
 .mktb{width:100%;border-collapse:collapse;margin-top:6px}.mktb td,.mktb th{padding:4px 4px;vertical-align:top;text-align:left;line-height:1.45}
 .mktb th{font-size:12px;color:var(--sub,#777);font-weight:600;padding-top:8px;border-bottom:1px solid rgba(127,127,127,.2)}.mktb td:first-child{width:26px;text-align:center}
+
+/* ── 첫 화면 브리핑 ── */
+#brief{margin-top:10px}
+.btitle{font-size:18px;margin:6px 2px 8px}.btitle small{font-size:12px;color:var(--mute);font-weight:400}
+.bcard{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-top:10px}
+.bcard h3{font-size:15px;margin:0 0 8px;display:flex;align-items:center;gap:6px}
+.bi{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:10px 0;color:inherit;font:inherit;cursor:pointer}
+.bcard h3+.bi{border-top:0}
+.bi .lt{font-size:18px;flex:none}.bi .bt{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}
+.bi .bt b{font-size:15px}.bi .bt span{font-size:13.5px;line-height:1.45}.bi .bt small{font-size:12px;color:var(--mute);line-height:1.4}
+.bi .go{color:var(--mute);font-size:20px;flex:none}
+.bnone,.bmore,.bwatch{font-size:13px;color:var(--mute);margin:6px 0 2px;line-height:1.5}
+.bnote{font-size:12px;color:var(--mute);margin:10px 2px 0;line-height:1.5}
+.bguide{background:#fff8e1;border:1px solid #f3dd9b;border-radius:14px;padding:12px 14px;font-size:13.5px;line-height:1.55}
+.bguide ol{margin:6px 0 6px 18px;padding:0}.bguide p{margin:4px 0 8px;color:#7a5b00}
+@media (prefers-color-scheme:dark){.bguide{background:#2e2710;border-color:#5a4a1a}.bguide p{color:#e2c36b}}
+details.adv{margin-top:14px}details.adv>summary{cursor:pointer;font-weight:700;font-size:15px;padding:12px 14px;background:var(--card);border:1px solid var(--line);border-radius:14px;list-style:none}
+details.adv>summary::-webkit-details-marker{display:none}details.adv>summary small{font-weight:400;color:var(--mute);font-size:12px;margin-left:4px}
+details.adv[open]>summary{margin-bottom:4px}
