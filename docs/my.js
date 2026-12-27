@@ -277,6 +277,8 @@
       else if (gd.gap > -3) { tone = 'warn'; text = `비상 가격 ${Math.ceil(gd.stop).toLocaleString('ko-KR')}원까지 ${Math.abs(gd.gap).toFixed(1)}% — 가까워요`; }
       else if (st[1] === 'B') { tone = 'warn'; text = '20일선 아래로 내려옴 — 비중 점검 구간'; }
       else if (dw && dw.tone === 'bad') { tone = 'warn'; text = dw.title; }
+      else if (o.vol && o.vol.lv === 'bad') { tone = 'warn'; text = `오른 뒤 거래량 ${o.vol.vx}배 폭발 — 비중 줄일 자리인지 점검`; }
+      else if (o.vol && o.vol.lv === 'warn') { tone = 'warn'; text = o.vol.t.split(' — ')[0] + ' — 주의'; }
       return {h, o, pnl, tone, text};
     }).sort((a, b) => ({bad: 0, warn: 1, ok: 2, mute: 3}[a.tone] - {bad: 0, warn: 1, ok: 2, mute: 3}[b.tone]));
   }

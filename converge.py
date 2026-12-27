@@ -221,6 +221,54 @@ def find_cand(P, kdays):
     return out
 
 
+REST_ST = "쉬어가는 눌림"   # 💤 거래량 줄며 쉬는 상승 종목 (영상 '거래량 보는 법' ④)
+TOP_ST = "고점 거래량"      # 🔺 한참 오른 뒤 거래량 폭발 (영상 ⑦, 경고)
+
+
+def find_rest(P, kdays):
+    """💤 쉬어가는 눌림: 장기 정배열(60>100>200), 60일선 이격도 115% 이하, 20일선 상승 중인 종목이
+    최근 20일 고점 대비 -5~-15% 쉬는데(종가는 60일선 위) 최근 5일 평균 거래량이 평소(직전 20일 평균)의 0.7배 미만.
+    '쉴 때 거래량이 줄면 쉬는 중, 늘면 떠나는 중'. 과거(2025~): 1,167건 20일 평균 +5.0% · 오른 비율 51%
+    (거래량이 1.3배 넘게 늘어난 눌림은 +1.5% · 40%)"""
+    kset, last = set(kdays), kdays[-1]
+    out = []
+    for code, (x, p) in P.items():
+        ma, c, v, days, amt = p["ma"], p["c"], p["v"], p["days"], p["amt"]
+        for i in range(25, len(days)):
+            if days[i] > last:
+                break
+            if days[i] not in kset or amt[i] < 100e8:
+                continue
+            av = sum(v[i - 20:i]) / 20
+            m = [ma[n][i] for n in s.MA_LIST]
+            if not av or None in m or ma[20][i - 5] is None or not (m[2] > m[3] > m[4]):
+                continue
+            dd = (c[i] / max(c[i - 20:i + 1]) - 1) * 100
+            pv = sum(v[i - 4:i + 1]) / 5 / av
+            if -15 <= dd <= -5 and c[i] > m[2] and pv < 0.7 and c[i] / m[2] * 100 <= 115 and m[1] > ma[20][i - 5]:
+                out.append(dict(code=code, x=x, p=p, i=i, flag=dict(rest=1, pv=round(pv, 2), dd=round(dd, 1))))
+    return out
+
+
+def find_top(P, kdays):
+    """🔺 고점 거래량(경고): 최근 60거래일 +60% 이상 오른 종목이 그날 평소(직전 20일 평균)의 3배 넘는 거래량으로 양봉.
+    '한참 오른 뒤 터지면 줄일 자리'. 과거(2025~): 2,702건 20일 평균 -2.7% · 중앙값 -10.9% · 오른 비율 34%"""
+    kset, last = set(kdays), kdays[-1]
+    out = []
+    for code, (x, p) in P.items():
+        c, o, v, days, amt = p["c"], p["o"], p["v"], p["days"], p["amt"]
+        for i in range(60, len(days)):
+            if days[i] > last:
+                break
+            if days[i] not in kset or amt[i] < 100e8 or c[i] <= o[i] or c[i - 60] <= 0:
+                continue
+            av = sum(v[i - 20:i]) / 20
+            r60 = (c[i] / c[i - 60] - 1) * 100
+            if av and v[i] >= 3 * av and r60 >= 60:
+                out.append(dict(code=code, x=x, p=p, i=i, flag=dict(topx=round(v[i] / av, 1), r60=round(r60, 1))))
+    return out
+
+
 FOLLOW_WAIT = 25   # 신호 뒤 이 거래일 안에 정배열이 안 되면 추적 끝
 
 
@@ -383,6 +431,10 @@ def patch_gcross(P, kdays, sectors, known):
     cby_month, cd_count = {}, {}
     for g in find_cand(P, kdays):
         cby_month.setdefault(g["p"]["days"][g["i"]][:6], []).append(g)
+    lby_month, rest_count, top_count = {}, {}, {}
+    for st_, cnt_, gs_ in ((REST_ST, rest_count, find_rest(P, kdays)), (TOP_ST, top_count, find_top(P, kdays))):
+        for g in gs_:
+            lby_month.setdefault(g["p"]["days"][g["i"]][:6], []).append((st_, cnt_, g))
     rby_month, re_count = {}, {}
     for g in reent:
         rby_month.setdefault(g["p"]["days"][g["i"]][:6], []).append(g)
@@ -408,9 +460,9 @@ def patch_gcross(P, kdays, sectors, known):
     for ym in sorted({d[:6] for d in kdays}):
         f = jd / f"{ym[:4]}-{ym[4:]}.json"
         rows = json.loads(f.read_text(encoding="utf-8"))["rows"] if f.exists() else []
-        rows = [r for r in rows if r["status"] not in (GC, QUIET, DIA, SURGE_ST, RE_ST, CAND_ST) and not r.get("follow")]
+        rows = [r for r in rows if r["status"] not in (GC, QUIET, DIA, SURGE_ST, RE_ST, CAND_ST, REST_ST, TOP_ST) and not r.get("follow")]
         for r in rows:
-            for k in ("gc", "crown", "rocket", "mark", "gclag", "disp", "quiet", "qlag", "dia", "vx", "res", "sx", "srank", "schg", "re", "cand", "r60"):
+            for k in ("gc", "crown", "rocket", "mark", "gclag", "disp", "quiet", "qlag", "dia", "vx", "res", "sx", "srank", "schg", "re", "cand", "r60", "rest", "pv", "dd", "topx"):
                 r.pop(k, None)
         by = {}
         for r in rows:
@@ -537,6 +589,28 @@ def patch_gcross(P, kdays, sectors, known):
         by = {}                                  # 위에서 새로 넣은 신호 행까지 포함해 다시 묶음(중복 행 방지)
         for r in rows:
             by.setdefault((r["date"], r["code"]), []).append(r)
+        for st_, cnt_, g in lby_month.get(ym, []):      # 💤 쉬어가는 눌림 · 🔺 고점 거래량
+            x, p, i = g["x"], g["p"], g["i"]
+            D = iso(p["days"][i])
+            cnt_[D] = cnt_.get(D, 0) + 1
+            have = by.get((D, g["code"]))
+            if have:
+                for r in have:
+                    r.update(g["flag"])
+                continue
+            row = dict(date=D, name=x["stockName"], code=g["code"], market=x["market"],
+                       sector=known.get(g["code"]) or sectors.get(g["code"], "-"), status=st_, rank=None,
+                       amount_eok=round(p["amt"][i] / 1e8), amount_date=D, amount_estimated=True,
+                       volume=int(p["v"][i]), volume_date=D, close=int(p["c"][i]), price_date=D, trend_start=False,
+                       **g["flag"])
+            for n in s.MA_LIST:
+                v = p["ma"][n][i]
+                row[f"ma{n}"] = round(v) if v is not None else None
+            rows.append(row)
+            by.setdefault((D, g["code"]), []).append(row)
+        by = {}
+        for r in rows:
+            by.setdefault((r["date"], r["code"]), []).append(r)
         for g in sby_month.get(ym, []):
             x, p, i = g["x"], g["p"], g["i"]
             D = iso(p["days"][i])
@@ -565,6 +639,7 @@ def patch_gcross(P, kdays, sectors, known):
     have_days = {x["d"] for x in days}
     for x in days:
         x["gc"], x["rk"], x["qt"], x["dm"], x["re"], x["cd"] = gc_count.get(x["d"], 0), rk_count.get(x["d"], 0), qt_count.get(x["d"], 0), dm_count.get(x["d"], 0), re_count.get(x["d"], 0), cd_count.get(x["d"], 0)
+        x["rs"], x["tp"] = rest_count.get(x["d"], 0), top_count.get(x["d"], 0)
     for D in sorted((set(gc_count) | set(qt_count) | set(dm_count)) - have_days):
         days.append(dict(d=D, scanned=None, al=0, nr=0, n2=0, sh=0, t=0, names=[], gc=gc_count.get(D, 0),
                          rk=rk_count.get(D, 0), qt=qt_count.get(D, 0), dm=dm_count.get(D, 0)))
@@ -690,6 +765,38 @@ def closes60(p, k):
 NOW_DAYS = []
 
 
+def vol_read(p, k):
+    """거래량 읽기(영상 '거래량 보는 법 8가지' 중 과거 데이터로 맞았던 것만 판정, 평소 = 직전 20거래일 평균).
+    lv: bad(줄일 자리) · warn(주의) · good(쉬는 중) · info"""
+    c, o, v, ma = p["c"], p["o"], p["v"], p["ma"]
+    if k < 60:
+        return None
+    av = sum(v[k - 20:k]) / 20
+    if not av:
+        return None
+    vx = v[k] / av
+    p5 = sum(v[k - 4:k + 1]) / 5 / (sum(v[k - 24:k - 4]) / 20 or 1)
+    r60 = (c[k] / c[k - 60] - 1) * 100 if c[k - 60] else 0
+    body = (c[k] - o[k]) / o[k] * 100 if o[k] else 0
+    dd = (c[k] / max(c[k - 20:k + 1]) - 1) * 100
+    m60, m100, m200 = ma[60][k], ma[100][k], ma[200][k]
+    longup = None not in (m60, m100, m200) and m60 > m100 > m200
+    up = c[k] > o[k]
+    if vx >= 3 and up and r60 >= 60:
+        lv, t = "bad", f"60일 +{r60:.0f}% 오른 뒤 거래량 {vx:.1f}배 — 줄일 자리 신호(과거 20일 평균 -2.7%, 오른 비율 34%)"
+    elif vx >= 3 and up and body < 2:
+        lv, t = "warn", f"거래량 {vx:.1f}배인데 봉이 작음(+{body:.1f}%) — 위에서 파는 물량이 많다는 뜻(과거 20일 평균 -1.2%)"
+    elif vx >= 3:
+        lv, t = "info", f"거래량 {vx:.1f}배 폭발 — 폭발한 날이 단기 고점인 경우가 많았음. 다음 날 선 위 마감인지 확인"
+    elif longup and -15 <= dd <= -5 and m60 and c[k] > m60 and p5 < 0.7:
+        lv, t = "good", f"고점 대비 {dd:.0f}% 쉬는 중, 거래량 평소의 {p5:.1f}배로 줄어듦 — 파는 사람이 적은 '쉬는 중'(과거 20일 평균 +2.7%)"
+    elif longup and -15 <= dd <= -5 and m60 and c[k] > m60 and p5 > 1.3:
+        lv, t = "warn", f"고점 대비 {dd:.0f}% 내려오며 거래량 평소의 {p5:.1f}배로 늘어남 — '떠나는 중'일 수 있음(과거 20일 평균 +0.1%)"
+    else:
+        lv, t = "info", f"거래량 평소(20일 평균)의 {vx:.1f}배"
+    return dict(lv=lv, t=t, vx=round(vx, 1))
+
+
 def write_now(P, kdays, sectors, known, sigs):
     """종목을 누르면 보여 줄 '현재 상태' 스냅숏(now.json): 일지·신호에 나온 종목만"""
     journal = json.loads((s.DATA / "journal.json").read_text(encoding="utf-8"))["rows"]
@@ -697,7 +804,7 @@ def write_now(P, kdays, sectors, known, sigs):
     for ym in sorted({d[:6] for d in kdays[-20:]}):            # 📢 거래량 급증 종목도 누르면 현재 상태가 보이게
         f = s.DATA / "j" / f"{ym[:4]}-{ym[4:]}.json"
         if f.exists():
-            codes |= {r["code"] for r in json.loads(f.read_text(encoding="utf-8"))["rows"] if r.get("sx") or r.get("cand") or r.get("follow")}
+            codes |= {r["code"] for r in json.loads(f.read_text(encoding="utf-8"))["rows"] if r.get("sx") or r.get("cand") or r.get("follow") or r.get("rest") or r.get("topx")}
     last_sig = {}
     for g in sigs:
         d = g["p"]["days"][g["i"]]
@@ -739,6 +846,9 @@ def write_now(P, kdays, sectors, known, sigs):
             o["sig"] = dict(d=iso(d), mark=mark, tier=tier, lag=lg)
         if code in last_dia:
             o["dia"] = dict(d=iso(last_dia[code][0]), res=last_dia[code][1])
+        vr = vol_read(p, k)
+        if vr:
+            o["vol"] = vr
         out[code] = o
     (s.DATA / "now.json").write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(f"현재 상태 스냅숏 {len(out) - 1}종목")
