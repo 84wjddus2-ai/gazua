@@ -59,11 +59,11 @@ const dms = rows.filter((r) => r.dia).sort((a, b) => b.amount_eok - a.amount_eok
 const sg = (mk) => rows.filter((r) => r.sx && r.market === mk).sort((a, b) => b.sx - a.sx).slice(0, 3).map((r) => `${r.name} ${r.sx}배`);
 // 초보자용 짧은 브리핑: 주목(검증된 신호만) · 조심 · 정배열 수
 const best = {};
-const RK = (r) => (r.re ? 0 : r.cand ? 1 : r.mark === 'rocket' && r.gc ? 2 : r.quiet ? 3 : 9);
-const IC = ['🔁', '🌿', '🚀', '🌱'];
+const RK = (r) => (r.re ? 0 : r.rest ? 1 : r.cand ? 2 : r.mark === 'rocket' && r.gc ? 3 : r.quiet ? 4 : 9);
+const IC = ['🔁', '💤', '🌿', '🚀', '🌱'];
 for (const r of rows) { const k = RK(r); if (k < 9 && (!best[r.code] || k < best[r.code].k)) best[r.code] = {r, k}; }
 const picks = Object.values(best).sort((a, b) => a.k - b.k || b.r.amount_eok - a.r.amount_eok).map((x) => IC[x.k] + x.r.name);
-const warn = [...emerg.map((n) => '🔴' + n), ...crisis.map((n) => '🟠' + n)];
+const warn = [...emerg.map((n) => '🔴' + n), ...rows.filter((r) => r.topx).map((r) => '🔺' + r.name), ...crisis.map((n) => '🟠' + n)];
 const parts = [];
 parts.push(picks.length ? `👀주목 ${picks.slice(0, 3).join(', ')}${picks.length > 3 ? ` 외 ${picks.length - 3}` : ''}` : '👀주목 없음(쉬어 가기)');
 if (warn.length) parts.push(`⚠️조심 ${warn.slice(0, 3).join(', ')}${warn.length > 3 ? ` 외 ${warn.length - 3}` : ''}`);
