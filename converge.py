@@ -516,6 +516,9 @@ def patch_gcross(P, kdays, sectors, known):
         cby_month.setdefault(g["p"]["days"][g["i"]][:6], []).append(g)
     lby_month, rest_count, top_count, bc_count, bk_count = {}, {}, {}, {}, {}
     bcs, bks = find_bottom(P, kdays)
+    bok_at = {}                                  # 종목별 저점 확인 날짜 인덱스 (뒤이은 상승 신호 표시용)
+    for g in bks:
+        bok_at.setdefault(g["code"], []).append(g["i"])
     for st_, cnt_, gs_ in ((REST_ST, rest_count, find_rest(P, kdays)), (TOP_ST, top_count, find_top(P, kdays)),
                            (BOT_ST, bc_count, bcs), (BOK_ST, bk_count, bks)):
         for g in gs_:
@@ -722,6 +725,11 @@ def patch_gcross(P, kdays, sectors, known):
                 ic = ichimoku(pp[1], k) if k is not None and pp else None
                 if ic:
                     r["ichi"], r["sy"] = ic["pos"], ic["sy"]
+                r.pop("abok", None)
+                if k is not None and not r.get("bok") and (r.get("gc") or r.get("quiet") or r.get("re") or r.get("dia")):
+                    prev = [b for b in bok_at.get(r["code"], []) if 0 < k - b <= 60]
+                    if prev:                     # 저점 확인 뒤 60거래일 안에 뜬 상승 신호: 바닥이 맞았다는 확인
+                        r["abok"] = iso(pp[1]["days"][prev[-1]])
         f.write_text(json.dumps({"rows": rows}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     sigs = [g for g in sigs if "tier" in g] + quiet + dia
     same = {(g["code"], g["i"]) for g in sigs}
