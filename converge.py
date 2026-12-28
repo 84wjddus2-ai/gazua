@@ -268,6 +268,71 @@ def find_rest(P, kdays):
     return out
 
 
+BOT_ST = "바닥 후보"   # ⚓ 후보: 하락 중 한 번 깨고 망치형으로 복귀 + (거래량 폭발 또는 OBV 버팀)
+BOK_ST = "저점 확인"   # ✅ 후보 저가를 지킨 채 직전 작은 고점 돌파 + 거래량·OBV 상승
+
+
+def bottom_scan(p, kdays_set=None, last=None, start=80):
+    """영상 '하락장 매매법'의 바닥 3단계를 숫자로.
+    하락 중: 종가 < 60일선, 60일 고점 대비 -15% 이하, 거래대금 30억+.
+    1단계(모양): 직전 8일 옆으로 기다(종가 범위 12% 이내) 그 저가를 한 번 깨고 다시 위로 마감 + 망치형(아래꼬리 ≥ 몸통, ≥ 하루 범위의 40%).
+    2단계(거래량): 그날 거래량이 평소(직전 20일 평균)의 1.5배+.  3단계(OBV): 저가가 직전 저점(8~60일 전) 수준인데 OBV는 그때보다 높음.
+    후보 = 1단계 + (2단계 또는 3단계). 확인 = 10거래일 안에 후보일 저가를 지키며 직전 8일 고점 위로 마감하고,
+    그날 5일 평균 거래량 > 20일 평균(볼륨 오실레이터 0선 위) & OBV가 5일 전보다 높음.
+    과거(2025~): 후보일에 사면 20일 평균 -0.6%, 확인일에 사면 +3.3% · 오른 비율 56%(하락 종목 아무 날 -1.0%),
+    돌파했지만 거래량·OBV가 약하면 -5.3%."""
+    c, o, h, lo, v, amt, days, ma = p["c"], p["o"], p["h"], p["l"], p["v"], p["amt"], p["days"], p["ma"]
+    n = len(c)
+    obv = [0] * n
+    for i in range(1, n):
+        obv[i] = obv[i - 1] + (v[i] if c[i] > c[i - 1] else -v[i] if c[i] < c[i - 1] else 0)
+    cands, oks, prev = [], [], -99
+    for i in range(start, n):
+        if last and days[i] > last:
+            break
+        if (kdays_set and days[i] not in kdays_set) or amt[i] < 30e8 or ma[60][i] is None:
+            continue
+        if not (c[i] < ma[60][i] and c[i] / max(c[i - 60:i]) <= 0.85):
+            continue
+        rng, body, wick = h[i] - lo[i], abs(c[i] - o[i]), min(o[i], c[i]) - lo[i]
+        hammer = rng > 0 and wick >= body and wick >= 0.4 * rng
+        bc = c[i - 8:i]
+        blo, bhi = min(lo[i - 8:i]), max(h[i - 8:i])
+        spring = (max(bc) / min(bc) - 1) * 100 <= 12 and lo[i] < blo and c[i] >= blo * 0.99
+        if not (spring and hammer) or i - prev < 10:
+            continue
+        av = sum(v[i - 20:i]) / 20
+        vx = v[i] / av if av else 0
+        pj = min(range(i - 60, i - 8), key=lambda k: lo[k])
+        div = lo[i] <= lo[pj] * 1.02 and obv[i] > obv[pj]
+        if not (vx >= 1.5 or div):
+            continue
+        prev = i
+        cands.append(dict(i=i, flag=dict(bc=1, blow=round(lo[i]), bhi=round(bhi), bvx=round(vx, 1), bdiv=int(div))))
+        for j in range(i + 1, min(i + 11, n)):
+            if last and days[j] > last:
+                break
+            if lo[j] < lo[i]:
+                break
+            if c[j] > bhi:
+                vo = sum(v[j - 4:j + 1]) / 5 > sum(v[j - 19:j + 1]) / 20
+                ob = obv[j] > obv[j - 5]
+                if vo and ob and (not kdays_set or days[j] in kdays_set):
+                    oks.append(dict(i=j, flag=dict(bok=1, blow=round(lo[i]), bfrom=iso(days[i]))))
+                break
+    return cands, oks
+
+
+def find_bottom(P, kdays):
+    kset, last = set(kdays), kdays[-1]
+    cs, ks = [], []
+    for code, (x, p) in P.items():
+        a, b = bottom_scan(p, kset, last)
+        cs += [dict(code=code, x=x, p=p, **g) for g in a]
+        ks += [dict(code=code, x=x, p=p, **g) for g in b]
+    return cs, ks
+
+
 def find_top(P, kdays):
     """🔺 고점 거래량(경고): 최근 60거래일 +60% 이상 오른 종목이 그날 평소(직전 20일 평균)의 3배 넘는 거래량으로 양봉.
     '한참 오른 뒤 터지면 줄일 자리'. 과거(2025~): 2,702건 20일 평균 -2.7% · 중앙값 -10.9% · 오른 비율 34%"""
@@ -449,8 +514,10 @@ def patch_gcross(P, kdays, sectors, known):
     cby_month, cd_count = {}, {}
     for g in find_cand(P, kdays):
         cby_month.setdefault(g["p"]["days"][g["i"]][:6], []).append(g)
-    lby_month, rest_count, top_count = {}, {}, {}
-    for st_, cnt_, gs_ in ((REST_ST, rest_count, find_rest(P, kdays)), (TOP_ST, top_count, find_top(P, kdays))):
+    lby_month, rest_count, top_count, bc_count, bk_count = {}, {}, {}, {}, {}
+    bcs, bks = find_bottom(P, kdays)
+    for st_, cnt_, gs_ in ((REST_ST, rest_count, find_rest(P, kdays)), (TOP_ST, top_count, find_top(P, kdays)),
+                           (BOT_ST, bc_count, bcs), (BOK_ST, bk_count, bks)):
         for g in gs_:
             lby_month.setdefault(g["p"]["days"][g["i"]][:6], []).append((st_, cnt_, g))
     rby_month, re_count = {}, {}
@@ -478,9 +545,9 @@ def patch_gcross(P, kdays, sectors, known):
     for ym in sorted({d[:6] for d in kdays}):
         f = jd / f"{ym[:4]}-{ym[4:]}.json"
         rows = json.loads(f.read_text(encoding="utf-8"))["rows"] if f.exists() else []
-        rows = [r for r in rows if r["status"] not in (GC, QUIET, DIA, SURGE_ST, RE_ST, CAND_ST, REST_ST, TOP_ST) and not r.get("follow")]
+        rows = [r for r in rows if r["status"] not in (GC, QUIET, DIA, SURGE_ST, RE_ST, CAND_ST, REST_ST, TOP_ST, BOT_ST, BOK_ST) and not r.get("follow")]
         for r in rows:
-            for k in ("gc", "crown", "rocket", "mark", "gclag", "disp", "quiet", "qlag", "dia", "vx", "res", "sx", "srank", "schg", "re", "cand", "r60", "rest", "pv", "dd", "topx"):
+            for k in ("gc", "crown", "rocket", "mark", "gclag", "disp", "quiet", "qlag", "dia", "vx", "res", "sx", "srank", "schg", "re", "cand", "r60", "rest", "pv", "dd", "topx", "bc", "blow", "bhi", "bvx", "bdiv", "bok", "bfrom"):
                 r.pop(k, None)
         by = {}
         for r in rows:
@@ -649,7 +716,7 @@ def patch_gcross(P, kdays, sectors, known):
             by.setdefault((D, g["code"]), []).append(row)
         for r in rows:                         # 신호·관심 목록 행에 일목균형표 위치
             r.pop("ichi", None); r.pop("sy", None)
-            if r.get("gc") or r.get("quiet") or r.get("re") or r.get("rest") or r.get("cand") or r.get("dia"):
+            if r.get("gc") or r.get("quiet") or r.get("re") or r.get("rest") or r.get("cand") or r.get("dia") or r.get("bok"):
                 pp = P.get(r["code"])
                 k = pp and pp[1].get("_idx", {}).get(r["date"].replace("-", ""))
                 ic = ichimoku(pp[1], k) if k is not None and pp else None
@@ -666,6 +733,7 @@ def patch_gcross(P, kdays, sectors, known):
     for x in days:
         x["gc"], x["rk"], x["qt"], x["dm"], x["re"], x["cd"] = gc_count.get(x["d"], 0), rk_count.get(x["d"], 0), qt_count.get(x["d"], 0), dm_count.get(x["d"], 0), re_count.get(x["d"], 0), cd_count.get(x["d"], 0)
         x["rs"], x["tp"] = rest_count.get(x["d"], 0), top_count.get(x["d"], 0)
+        x["bc"], x["bk"] = bc_count.get(x["d"], 0), bk_count.get(x["d"], 0)
     for D in sorted((set(gc_count) | set(qt_count) | set(dm_count)) - have_days):
         days.append(dict(d=D, scanned=None, al=0, nr=0, n2=0, sh=0, t=0, names=[], gc=gc_count.get(D, 0),
                          rk=rk_count.get(D, 0), qt=qt_count.get(D, 0), dm=dm_count.get(D, 0)))
@@ -830,7 +898,7 @@ def write_now(P, kdays, sectors, known, sigs):
     for ym in sorted({d[:6] for d in kdays[-20:]}):            # 📢 거래량 급증 종목도 누르면 현재 상태가 보이게
         f = s.DATA / "j" / f"{ym[:4]}-{ym[4:]}.json"
         if f.exists():
-            codes |= {r["code"] for r in json.loads(f.read_text(encoding="utf-8"))["rows"] if r.get("sx") or r.get("cand") or r.get("follow") or r.get("rest") or r.get("topx")}
+            codes |= {r["code"] for r in json.loads(f.read_text(encoding="utf-8"))["rows"] if r.get("sx") or r.get("cand") or r.get("follow") or r.get("rest") or r.get("topx") or r.get("bc") or r.get("bok")}
     last_sig = {}
     for g in sigs:
         d = g["p"]["days"][g["i"]]
@@ -872,6 +940,14 @@ def write_now(P, kdays, sectors, known, sigs):
             o["sig"] = dict(d=iso(d), mark=mark, tier=tier, lag=lg)
         if code in last_dia:
             o["dia"] = dict(d=iso(last_dia[code][0]), res=last_dia[code][1])
+        bcs_, bks_ = bottom_scan(p, None, end, max(80, k - 30))
+        bcs_ = [g for g in bcs_ if k - g["i"] <= 20]
+        if bcs_:
+            g = bcs_[-1]
+            okd = [b for b in bks_ if b["i"] > g["i"]]
+            broke = any(p["l"][t] < p["l"][g["i"]] for t in range(g["i"] + 1, k + 1))
+            o["bot"] = dict(d=iso(days[g["i"]]), low=g["flag"]["blow"], hi=g["flag"]["bhi"], vx=g["flag"]["bvx"], div=g["flag"]["bdiv"],
+                            st="ok" if okd else "fail" if broke or k - g["i"] > 10 else "wait", okd=iso(days[okd[0]["i"]]) if okd else None)
         ic = ichimoku(p, k)
         if ic:
             o["ichi"] = ic
