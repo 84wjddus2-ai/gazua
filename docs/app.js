@@ -288,6 +288,7 @@
         <dt>단기 추세</dt><dd>${e.trend}</dd>
         <dt>위치</dt><dd>${e.posi}</dd>
         <dt>최근 흐름</dt><dd>${e.flow}</dd>
+        ${o.ichi ? `<dt>일목균형표</dt><dd>${o.ichi.pos === 'up' ? (o.ichi.sy ? '🟢 <b>삼역호전</b> — 구름 위 + 전환선 &gt; 기준선 + 후행스팬 위 (정배열 골든크로스 중 이 경우 과거 20일 평균 +3.5%)' : '🟢 구름대 위') : o.ichi.pos === 'in' ? '🟠 구름대 안 — 위로 뚫기 전까지는 한 단계 낮게 보기' : '🔴 구름대 아래 — 저항이 위에 남아 있음'} · 구름 ${fmt(o.ichi.bot)}~${fmt(o.ichi.top)}원</dd>` : ''}
         ${o.vol ? `<dt>거래량 읽기</dt><dd>${{bad: '🔴', warn: '🟠', good: '🟢', info: '⚪'}[o.vol.lv]} ${esc(o.vol.t)}</dd>` : ''}
         ${o.sig ? `<dt>최근 신호</dt><dd>${md(o.sig.d)} ${o.sig.mark === 'quiet' ? '🌱 조용한 상승' : o.sig.mark === 'diamond' ? '💎 다이아몬드' : o.sig.mark === 'rocket' ? '🚀 로켓' : o.sig.mark === 'reentry' ? '🔁 정배열 복귀' : '★ 골든크로스'}${o.sig.lag ? ` (골든크로스 ${o.sig.lag}일째에 조건 충족)` : ''}${sig ? ` → 지금 <b>${STATE[sig.state].label}</b> · 신호가 대비 ${pctf(sig.ret)} · 고점 대비 ${pctf(sig.dd)}${sig.end ? '' : ` · 다음 장중 <b>🔴 ${fmt(Math.ceil(sig.stop))}원</b> 이하면 비상`}` : o.sig.d === o.d ? ' — 오늘 새로 뜬 신호' : ' (추적 기간 20거래일 지남)'}</dd>` : ''}
       </dl>
@@ -298,7 +299,7 @@
   function cardHtml(r) {
     const dd = (x) => (x && x !== r.date ? `<em> ${md(x)}</em>` : '');
     return `<article class="stock">
-      <div class="st-top"><div>${r.gc ? `<span class="badge ${r.mark === 'rocket' ? 'rkt' : 'gcb'}">${r.mark === 'rocket' ? '🚀 로켓' : '★ 골든크로스'} · ${r.gc === 2 ? '2,000억+' : '1,000억+'}${r.mark === 'crown' ? ' · 진짜 골든크로스' : ''}${r.gclag ? ` · GC ${r.gclag}일째` : ''}</span>` : ''}${r.mark === 'hot' ? `<span class="badge hot">과열 주의 · 이격도 ${r.disp}%</span>` : ''}${r.cand ? `<span class="badge qt">🌿 꾸준 상승 후보 · 60일 +${r.r60}%</span>` : ''}${r.rest ? `<span class="badge qt">💤 쉬어가는 눌림 · 고점 ${r.dd}% · 거래량 ${r.pv}배</span>` : ''}${r.topx ? `<span class="badge hot">🔺 고점 거래량 ${r.topx}배 · 60일 +${r.r60}%</span>` : ''}${r.re ? '<span class="badge qt">🔁 정배열 복귀 · 장기 정배열 + 5일선 재돌파</span>' : ''}${r.follow ? '<span class="badge out">신호 뒤 추적 중</span>' : ''}${r.quiet ? `<span class="badge qt">🌱 조용한 상승${r.qlag ? ` · GC ${r.qlag}일째` : ''}</span>` : ''}${r.sx ? `<span class="badge sg">거래량 급증 ${r.sx}배 (10일 평균 대비) · ${r.market === 'KOSPI' ? '코스피' : '코스닥'} ${r.srank}위</span>` : ''}${r.dia ? `<span class="badge dia">💎 저항선 ${fmt(r.res)}원 돌파 · 거래량 ${r.vx}배</span>` : ''}<span class="badge st">${esc(r.status)}</span>${(r.status === N2 || r.follow) && r.lag ? `<span class="badge lag">${esc(r.lag)}</span>` : ''}${r.tracked ? '<span class="badge out">상위100 밖</span>' : ''}</div>
+      <div class="st-top"><div>${r.gc ? `<span class="badge ${r.mark === 'rocket' ? 'rkt' : 'gcb'}">${r.mark === 'rocket' ? '🚀 로켓' : '★ 골든크로스'} · ${r.gc === 2 ? '2,000억+' : '1,000억+'}${r.mark === 'crown' ? ' · 진짜 골든크로스' : ''}${r.gclag ? ` · GC ${r.gclag}일째` : ''}</span>` : ''}${r.mark === 'hot' ? `<span class="badge hot">과열 주의 · 이격도 ${r.disp}%</span>` : ''}${r.cand ? `<span class="badge qt">🌿 꾸준 상승 후보 · 60일 +${r.r60}%</span>` : ''}${r.sy ? '<span class="badge qt">일목 삼역호전</span>' : r.ichi === 'in' ? '<span class="badge lag">일목 구름 안</span>' : r.ichi === 'down' ? '<span class="badge lag">일목 구름 아래</span>' : ''}${r.rest ? `<span class="badge qt">💤 쉬어가는 눌림 · 고점 ${r.dd}% · 거래량 ${r.pv}배</span>` : ''}${r.topx ? `<span class="badge hot">🔺 고점 거래량 ${r.topx}배 · 60일 +${r.r60}%</span>` : ''}${r.re ? '<span class="badge qt">🔁 정배열 복귀 · 장기 정배열 + 5일선 재돌파</span>' : ''}${r.follow ? '<span class="badge out">신호 뒤 추적 중</span>' : ''}${r.quiet ? `<span class="badge qt">🌱 조용한 상승${r.qlag ? ` · GC ${r.qlag}일째` : ''}</span>` : ''}${r.sx ? `<span class="badge sg">거래량 급증 ${r.sx}배 (10일 평균 대비) · ${r.market === 'KOSPI' ? '코스피' : '코스닥'} ${r.srank}위</span>` : ''}${r.dia ? `<span class="badge dia">💎 저항선 ${fmt(r.res)}원 돌파 · 거래량 ${r.vx}배</span>` : ''}<span class="badge st">${esc(r.status)}</span>${(r.status === N2 || r.follow) && r.lag ? `<span class="badge lag">${esc(r.lag)}</span>` : ''}${r.tracked ? '<span class="badge out">상위100 밖</span>' : ''}</div>
       <span class="st-meta">${r.rank ? `${r.rank}위` : ''}</span></div>
       <div class="nums">
         <div><span>거래대금</span><b>${fmt(r.amount_eok)}억</b>${r.amount_estimated ? '<em> 추정</em>' : ''}${dd(r.amount_date)}</div>
@@ -360,12 +361,15 @@
       const k = kindOf(r);
       if (k && (!best[r.code] || PICK[k].rank < PICK[best[r.code].k].rank)) best[r.code] = {r, k};
     }
-    const picks = Object.values(best).sort((a, b) => PICK[a.k].rank - PICK[b.k].rank || b.r.amount_eok - a.r.amount_eok);
+    // 일목균형표: 구름 안·아래에서 뜬 신호는 한 단계 낮게(맨 뒤, 🟡), 같은 순위면 삼역호전 먼저
+    const low = (x) => (x.r.ichi === 'in' || x.r.ichi === 'down' ? 1 : 0);
+    const picks = Object.values(best).sort((a, b) => low(a) - low(b) || PICK[a.k].rank - PICK[b.k].rank || (b.r.sy || 0) - (a.r.sy || 0) || b.r.amount_eok - a.r.amount_eok);
     const top = picks.slice(0, 5);
     const pickHtml = top.length ? top.map(({r, k}) => {
       const P = PICK[k], why = typeof P.why === 'function' ? P.why(r) : P.why;
       const line = k === 'rest' ? `기준: 60일선 ${fmt(r.ma60)}원 아래로 내려오면 무효` : k === 'cand' ? `기준: 20일선 ${fmt(r.ma20)}원 아래로 내려오면 후보에서 빠져요` : `기준: ${fmt(Math.ceil(r.close * 0.93))}원(−7%) 아래로 내려오면 신호 무효`;
-      return bItem('🟢', r.code, `${P.ic} ${esc(r.name)}`, why, `${line} · ${P.past}`);
+      const ich = r.sy ? ' · 일목 삼역호전' : r.ichi === 'in' ? ' · 일목 구름 안(한 단계 낮게)' : r.ichi === 'down' ? ' · 일목 구름 아래(한 단계 낮게)' : '';
+      return bItem(low({r}) ? '🟡' : '🟢', r.code, `${P.ic} ${esc(r.name)}`, why + ich, `${line} · ${P.past}`);
     }).join('') + (picks.length > 5 ? `<p class="bmore">그 밖에 ${picks.length - 5}종목은 ‘전체 보기’에 있어요.</p>` : '')
       : '<p class="bnone">오늘은 검증된 신호가 없어요. 쉬어 가는 것도 전략입니다.</p>';
     // ③ 조심 + 🟡 지켜보기 (진행 중인 신호 상태)

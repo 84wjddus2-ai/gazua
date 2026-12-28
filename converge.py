@@ -62,6 +62,7 @@ def prepare(chart):
     v = [chart[d]["v"] for d in days]
     o = [chart[d]["o"] for d in days]
     h = [chart[d]["h"] for d in days]
+    lo = [chart[d]["l"] for d in days]
     ma = {n: roll(c, n) for n in s.MA_LIST}
     cv, vv = roll([a * b for a, b in zip(c, v)], 20), roll(v, 20)
     ma["vwma"] = [a / b if a is not None and b else None for a, b in zip(cv, vv)]
@@ -70,7 +71,24 @@ def prepare(chart):
         ls = [ma[k][i] for k in LINES]
         spread.append(None if None in ls else (max(ls) - min(ls)) / c[i] * 100)
     amt = [(chart[d]["o"] + chart[d]["h"] + chart[d]["l"] + chart[d]["c"]) / 4 * chart[d]["v"] for d in days]
-    return dict(days=days, c=c, o=o, h=h, v=v, ma=ma, spread=spread, amt=amt)
+    return dict(days=days, c=c, o=o, h=h, l=lo, v=v, ma=ma, spread=spread, amt=amt)
+
+
+def ichimoku(p, i):
+    """일목균형표(9·26·52). 오늘 구름 = 26일 전에 계산한 선행스팬 A·B.
+    pos: up(구름 위) · in(구름 안) · down(구름 아래). sy: 삼역호전(구름 위 + 전환선 > 기준선 + 후행스팬이 26일 전 주가 위).
+    과거(2025~) 정배열 골든크로스: 구름 위 89%(20일 평균 +1.9%), 구름 안 8%(-0.6%), 삼역호전 37%(+3.5% · 오른 비율 49%)"""
+    h, lo, c = p["h"], p["l"], p["c"]
+    j = i - 26
+    if j < 52:
+        return None
+    mid = lambda a, b: (max(h[a:b]) + min(lo[a:b])) / 2
+    A = (mid(j - 8, j + 1) + mid(j - 25, j + 1)) / 2
+    B = mid(j - 51, j + 1)
+    top, bot = max(A, B), min(A, B)
+    pos = "up" if c[i] > top else ("in" if c[i] >= bot else "down")
+    sy = pos == "up" and mid(i - 8, i + 1) > mid(i - 25, i + 1) and c[i] > c[i - 26]
+    return dict(pos=pos, sy=int(sy), top=round(top), bot=round(bot))
 
 
 def long_state(ma, i, c):
@@ -629,6 +647,14 @@ def patch_gcross(P, kdays, sectors, known):
                 row[f"ma{n}"] = round(v) if v is not None else None
             rows.append(row)
             by.setdefault((D, g["code"]), []).append(row)
+        for r in rows:                         # 신호·관심 목록 행에 일목균형표 위치
+            r.pop("ichi", None); r.pop("sy", None)
+            if r.get("gc") or r.get("quiet") or r.get("re") or r.get("rest") or r.get("cand") or r.get("dia"):
+                pp = P.get(r["code"])
+                k = pp and pp[1].get("_idx", {}).get(r["date"].replace("-", ""))
+                ic = ichimoku(pp[1], k) if k is not None and pp else None
+                if ic:
+                    r["ichi"], r["sy"] = ic["pos"], ic["sy"]
         f.write_text(json.dumps({"rows": rows}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     sigs = [g for g in sigs if "tier" in g] + quiet + dia
     same = {(g["code"], g["i"]) for g in sigs}
@@ -846,6 +872,9 @@ def write_now(P, kdays, sectors, known, sigs):
             o["sig"] = dict(d=iso(d), mark=mark, tier=tier, lag=lg)
         if code in last_dia:
             o["dia"] = dict(d=iso(last_dia[code][0]), res=last_dia[code][1])
+        ic = ichimoku(p, k)
+        if ic:
+            o["ichi"] = ic
         vr = vol_read(p, k)
         if vr:
             o["vol"] = vr
