@@ -62,14 +62,17 @@ const best = {};
 const RK = (r) => (r.re ? 0 : r.rest ? 1 : r.bok ? 2 : r.cand ? 3 : r.mark === 'rocket' && r.gc ? 4 : r.quiet ? 5 : 9);
 const IC = ['🔁', '💤', '⚓', '🌿', '🚀', '🌱'];
 for (const r of rows) { const k = RK(r); if (k < 9 && (!best[r.code] || k < best[r.code].k)) best[r.code] = {r, k}; }
-const picks = Object.values(best).sort((a, b) => a.k - b.k || b.r.amount_eok - a.r.amount_eok).map((x) => IC[x.k] + x.r.name);
+const picks = Object.values(best).filter((x) => !x.r.bok).sort((a, b) => a.k - b.k || b.r.amount_eok - a.r.amount_eok).map((x) => IC[x.k] + x.r.name);
 const warn = [...emerg.map((n) => '🔴' + n), ...rows.filter((r) => r.topx).map((r) => '🔺' + r.name), ...crisis.map((n) => '🟠' + n)];
 const parts = [];
+// ⚓ 바닥 후보가 저점 확인으로 바뀐 종목은 맨 앞에, 제목에도
+const boks = rows.filter((r) => r.bok).sort((a, b) => b.amount_eok - a.amount_eok).map((r) => r.name);
+if (boks.length) parts.push(`⚓저점 확인 ${boks.slice(0, 4).join(', ')}${boks.length > 4 ? ` 외 ${boks.length - 4}` : ''}`);
 parts.push(picks.length ? `👀주목 ${picks.slice(0, 3).join(', ')}${picks.length > 3 ? ` 외 ${picks.length - 3}` : ''}` : '👀주목 없음(쉬어 가기)');
 if (warn.length) parts.push(`⚠️조심 ${warn.slice(0, 3).join(', ')}${warn.length > 3 ? ` 외 ${warn.length - 3}` : ''}`);
 if (dwatch.length) parts.push(`🟡💎관찰 ${dwatch.slice(0, 2).join(', ')}`);
 parts.push(`정배열 ${day.al}`);
-const payload = JSON.stringify({ title: `가즈아!! · ${md} 브리핑`, body: parts.join(' · '), url: './', badge: 1, tag: `gazua-${d}` });
+const payload = JSON.stringify({ title: boks.length ? `⚓ 저점 확인 ${boks.length}종목 · ${md}` : `가즈아!! · ${md} 브리핑`, body: parts.join(' · '), url: './', badge: 1, tag: `gazua-${d}` });
 
 let subs = JSON.parse(PUSH_SUBSCRIPTIONS);
 if (!Array.isArray(subs)) subs = [subs];
