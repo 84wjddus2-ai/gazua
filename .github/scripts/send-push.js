@@ -66,8 +66,9 @@ const picks = Object.values(best).filter((x) => !x.r.bok).sort((a, b) => a.k - b
 const warn = [...emerg.map((n) => '🔴' + n), ...rows.filter((r) => r.topx).map((r) => '🔺' + r.name), ...crisis.map((n) => '🟠' + n)];
 const parts = [];
 // ⚓ 바닥 후보가 저점 확인으로 바뀐 종목은 맨 앞에, 제목에도
-const boks = rows.filter((r) => r.bok).sort((a, b) => b.amount_eok - a.amount_eok).map((r) => r.name);
-const aboks = rows.filter((r) => r.abok && (r.gc || r.quiet || r.re || r.dia)).map((r) => r.name);
+const won = (x) => Math.round(x).toLocaleString('ko-KR');
+const boks = rows.filter((r) => r.bok).sort((a, b) => b.amount_eok - a.amount_eok).map((r) => `${r.name}(손절 ${won(r.blow)})`);
+const aboks = rows.filter((r) => r.abok && (r.gc || r.quiet || r.re || r.dia)).map((r) => `${r.name}(손절 ${won(Math.ceil(r.close * 0.93))})`);
 if (aboks.length) parts.push(`바닥 확인 뒤 상승 신호 ${[...new Set(aboks)].slice(0, 3).join(', ')}`);
 if (boks.length) parts.push(`⚓저점 확인 ${boks.slice(0, 4).join(', ')}${boks.length > 4 ? ` 외 ${boks.length - 4}` : ''}`);
 parts.push(picks.length ? `👀주목 ${picks.slice(0, 3).join(', ')}${picks.length > 3 ? ` 외 ${picks.length - 3}` : ''}` : '👀주목 없음(쉬어 가기)');
