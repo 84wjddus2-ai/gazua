@@ -268,6 +268,58 @@ def find_rest(P, kdays):
     return out
 
 
+SCORE_ST = "상승 조건 상위"   # 🏆 7가지 상승 조건 중 6개 이상
+SCORE_NAMES = ["정배열", "과열 아님", "20일선 상승", "일목 삼역호전", "최근 60일 상위 20% 강세", "거래량 경고 없음", "최근 5일 골든크로스"]
+
+
+def rs_cut(P, kdays, q=0.8):
+    """날짜별 최근 60거래일 수익률 상위 (1-q) 기준값"""
+    kset, r60 = set(kdays), {}
+    for code, (x, p) in P.items():
+        c, days = p["c"], p["days"]
+        for i in range(60, len(days)):
+            if days[i] in kset and c[i - 60] > 0:
+                r60.setdefault(days[i], []).append(c[i] / c[i - 60])
+    return {d: sorted(v)[int(len(v) * q)] for d, v in r60.items() if len(v) > 50}
+
+
+def score_at(p, i, cut):
+    """상승 조건 7가지 점검(과거 2025~: 6개 20일 평균 +5.0% · 51%, 7개 +7.4% · 57%, 4개 이하 -0.5% 안팎).
+    반환 (점수, '1011011' 비트열) — 조건 순서는 SCORE_NAMES"""
+    c, o, v, ma = p["c"], p["o"], p["v"], p["ma"]
+    if i < 80 or cut is None:
+        return None
+    m = [ma[n][i] for n in s.MA_LIST]
+    if None in m or ma[20][i - 5] is None or ma[5][i - 5] is None:
+        return None
+    ic = ichimoku(p, i)
+    av = sum(v[i - 20:i]) / 20 or 1
+    rr = (c[i] / c[i - 60] - 1) * 100 if c[i - 60] else 0
+    dd = (c[i] / max(c[i - 20:i + 1]) - 1) * 100
+    p5 = sum(v[i - 4:i + 1]) / 5 / av
+    bad_vol = (v[i] / av >= 3 and c[i] > o[i] and rr >= 60) or (-15 <= dd <= -5 and p5 > 1.3)
+    gc5 = any(ma[5][k] > ma[20][k] and ma[5][k - 1] <= ma[20][k - 1] for k in range(i - 4, i + 1) if ma[5][k - 1] and ma[20][k - 1])
+    cs = [c[i] > m[0] > m[1] > m[2] > m[3] > m[4], c[i] / m[2] * 100 <= 115, m[1] > ma[20][i - 5],
+          bool(ic and ic["sy"]), c[i - 60] > 0 and c[i] / c[i - 60] >= cut, not bad_vol, gc5]
+    return sum(cs), "".join("1" if x else "0" for x in cs)
+
+
+def find_score(P, kdays, cut):
+    kset, last = set(kdays), kdays[-1]
+    out = []
+    for code, (x, p) in P.items():
+        days, amt = p["days"], p["amt"]
+        for i in range(80, len(days)):
+            if days[i] > last:
+                break
+            if days[i] not in kset or sum(amt[i - 19:i + 1]) / 20 < 30e8:
+                continue
+            sc = score_at(p, i, cut.get(days[i]))
+            if sc and sc[0] >= 6:
+                out.append(dict(code=code, x=x, p=p, i=i, flag=dict(sc=sc[0], ck=sc[1])))
+    return out
+
+
 BOT_ST = "바닥 후보"   # ⚓ 후보: 하락 중 한 번 깨고 망치형으로 복귀 + (거래량 폭발 또는 OBV 버팀)
 BOK_ST = "저점 확인"   # ✅ 후보 저가를 지킨 채 직전 작은 고점 돌파 + 거래량·OBV 상승
 
@@ -514,13 +566,15 @@ def patch_gcross(P, kdays, sectors, known):
     cby_month, cd_count = {}, {}
     for g in find_cand(P, kdays):
         cby_month.setdefault(g["p"]["days"][g["i"]][:6], []).append(g)
-    lby_month, rest_count, top_count, bc_count, bk_count = {}, {}, {}, {}, {}
+    lby_month, rest_count, top_count, bc_count, bk_count, sc_count = {}, {}, {}, {}, {}, {}
     bcs, bks = find_bottom(P, kdays)
+    cut80 = rs_cut(P, kdays)
+    scs = find_score(P, kdays, cut80)
     bok_at = {}                                  # 종목별 저점 확인 날짜 인덱스 (뒤이은 상승 신호 표시용)
     for g in bks:
         bok_at.setdefault(g["code"], []).append((g["i"], g["flag"]["blow"]))
     for st_, cnt_, gs_ in ((REST_ST, rest_count, find_rest(P, kdays)), (TOP_ST, top_count, find_top(P, kdays)),
-                           (BOT_ST, bc_count, bcs), (BOK_ST, bk_count, bks)):
+                           (BOT_ST, bc_count, bcs), (BOK_ST, bk_count, bks), (SCORE_ST, sc_count, scs)):
         for g in gs_:
             lby_month.setdefault(g["p"]["days"][g["i"]][:6], []).append((st_, cnt_, g))
     rby_month, re_count = {}, {}
@@ -548,9 +602,9 @@ def patch_gcross(P, kdays, sectors, known):
     for ym in sorted({d[:6] for d in kdays}):
         f = jd / f"{ym[:4]}-{ym[4:]}.json"
         rows = json.loads(f.read_text(encoding="utf-8"))["rows"] if f.exists() else []
-        rows = [r for r in rows if r["status"] not in (GC, QUIET, DIA, SURGE_ST, RE_ST, CAND_ST, REST_ST, TOP_ST, BOT_ST, BOK_ST) and not r.get("follow")]
+        rows = [r for r in rows if r["status"] not in (GC, QUIET, DIA, SURGE_ST, RE_ST, CAND_ST, REST_ST, TOP_ST, BOT_ST, BOK_ST, SCORE_ST) and not r.get("follow")]
         for r in rows:
-            for k in ("gc", "crown", "rocket", "mark", "gclag", "disp", "quiet", "qlag", "dia", "vx", "res", "sx", "srank", "schg", "re", "cand", "r60", "rest", "pv", "dd", "topx", "bc", "blow", "bhi", "bvx", "bdiv", "bok", "bfrom"):
+            for k in ("gc", "crown", "rocket", "mark", "gclag", "disp", "quiet", "qlag", "dia", "vx", "res", "sx", "srank", "schg", "re", "cand", "r60", "rest", "pv", "dd", "topx", "bc", "blow", "bhi", "bvx", "bdiv", "bok", "bfrom", "sc", "ck"):
                 r.pop(k, None)
         by = {}
         for r in rows:
@@ -719,12 +773,16 @@ def patch_gcross(P, kdays, sectors, known):
             by.setdefault((D, g["code"]), []).append(row)
         for r in rows:                         # 신호·관심 목록 행에 일목균형표 위치
             r.pop("ichi", None); r.pop("sy", None)
-            if r.get("gc") or r.get("quiet") or r.get("re") or r.get("rest") or r.get("cand") or r.get("dia") or r.get("bok"):
+            if r.get("gc") or r.get("quiet") or r.get("re") or r.get("rest") or r.get("cand") or r.get("dia") or r.get("bok") or r.get("sc"):
                 pp = P.get(r["code"])
                 k = pp and pp[1].get("_idx", {}).get(r["date"].replace("-", ""))
                 ic = ichimoku(pp[1], k) if k is not None and pp else None
                 if ic:
                     r["ichi"], r["sy"] = ic["pos"], ic["sy"]
+                if k is not None and "sc" not in r:
+                    sc = score_at(pp[1], k, cut80.get(r["date"].replace("-", "")))
+                    if sc:
+                        r["sc"], r["ck"] = sc
                 r.pop("abok", None); r.pop("ablow", None)
                 if k is not None and not r.get("bok") and (r.get("gc") or r.get("quiet") or r.get("re") or r.get("dia")):
                     prev = [b for b in bok_at.get(r["code"], []) if 0 < k - b[0] <= 60]
@@ -741,7 +799,7 @@ def patch_gcross(P, kdays, sectors, known):
     for x in days:
         x["gc"], x["rk"], x["qt"], x["dm"], x["re"], x["cd"] = gc_count.get(x["d"], 0), rk_count.get(x["d"], 0), qt_count.get(x["d"], 0), dm_count.get(x["d"], 0), re_count.get(x["d"], 0), cd_count.get(x["d"], 0)
         x["rs"], x["tp"] = rest_count.get(x["d"], 0), top_count.get(x["d"], 0)
-        x["bc"], x["bk"] = bc_count.get(x["d"], 0), bk_count.get(x["d"], 0)
+        x["bc"], x["bk"], x["sc"] = bc_count.get(x["d"], 0), bk_count.get(x["d"], 0), sc_count.get(x["d"], 0)
     for D in sorted((set(gc_count) | set(qt_count) | set(dm_count)) - have_days):
         days.append(dict(d=D, scanned=None, al=0, nr=0, n2=0, sh=0, t=0, names=[], gc=gc_count.get(D, 0),
                          rk=rk_count.get(D, 0), qt=qt_count.get(D, 0), dm=dm_count.get(D, 0)))
@@ -906,7 +964,7 @@ def write_now(P, kdays, sectors, known, sigs):
     for ym in sorted({d[:6] for d in kdays[-20:]}):            # 📢 거래량 급증 종목도 누르면 현재 상태가 보이게
         f = s.DATA / "j" / f"{ym[:4]}-{ym[4:]}.json"
         if f.exists():
-            codes |= {r["code"] for r in json.loads(f.read_text(encoding="utf-8"))["rows"] if r.get("sx") or r.get("cand") or r.get("follow") or r.get("rest") or r.get("topx") or r.get("bc") or r.get("bok")}
+            codes |= {r["code"] for r in json.loads(f.read_text(encoding="utf-8"))["rows"] if r.get("sx") or r.get("cand") or r.get("follow") or r.get("rest") or r.get("topx") or r.get("bc") or r.get("bok") or r.get("sc")}
     last_sig = {}
     for g in sigs:
         d = g["p"]["days"][g["i"]]
@@ -918,6 +976,7 @@ def write_now(P, kdays, sectors, known, sigs):
         if g.get("mark") == "diamond" and d >= kdays[-60] and d > last_dia.get(g["code"], ("",))[0]:
             last_dia[g["code"]] = (d, g["res"])
     end = kdays[-1]
+    cut_now = rs_cut(P, kdays[-1:]).get(end)
     NOW_DAYS[:] = kdays[-60:]
     out = {"_days": [iso(d) for d in NOW_DAYS]}
     for code in codes:
@@ -959,6 +1018,9 @@ def write_now(P, kdays, sectors, known, sigs):
         ic = ichimoku(p, k)
         if ic:
             o["ichi"] = ic
+        sc = score_at(p, k, cut_now) if days[k] == end else None
+        if sc:
+            o["sc"], o["ck"] = sc
         vr = vol_read(p, k)
         if vr:
             o["vol"] = vr
