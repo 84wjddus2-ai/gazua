@@ -960,7 +960,7 @@ def vol_read(p, k):
 def write_now(P, kdays, sectors, known, sigs):
     """종목을 누르면 보여 줄 '현재 상태' 스냅숏(now.json): 일지·신호에 나온 종목만"""
     journal = json.loads((s.DATA / "journal.json").read_text(encoding="utf-8"))["rows"]
-    codes = {r["code"] for r in journal} | {g["code"] for g in sigs}
+    codes = set(P)          # 전 종목: 이미 보유 중인 종목도 내 종목에 넣고 매일 점검할 수 있게
     for ym in sorted({d[:6] for d in kdays[-20:]}):            # 📢 거래량 급증 종목도 누르면 현재 상태가 보이게
         f = s.DATA / "j" / f"{ym[:4]}-{ym[4:]}.json"
         if f.exists():
