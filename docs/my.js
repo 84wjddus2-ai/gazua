@@ -132,6 +132,23 @@
     return {pnl, lines, view, tone, add};
   }
 
+  // 📅 내일 할 일: 신호 해석을 내일 행동 한 가지로 (우선순위 순서대로 처음 맞는 것)
+  function todo(h, o, N) {
+    const g = G(), gd = guard(h, o, N._days), won0 = (x) => `${Math.ceil(x).toLocaleString('ko-KR')}원`;
+    const pnl = (o.c / h.buyPrice - 1) * 100, st = o.key ? o.key.split('|') : [];
+    const dw = g.diaOf && g.diaOf(o, N), rc = reclaim(o), stop = won0(gd.stop);
+    if (gd.hit) return {tone: 'bad', act: '내일 매도하세요', why: `종가가 비상 가격 ${stop} 아래로 마감했습니다. 손절 원칙대로 정리하세요. (과거 로켓이 −7%를 찍으면 3개 중 2개는 결국 회복했지만, 그 전에 4개 중 3개가 −15%보다 더 빠졌습니다)`};
+    if (dw && dw.tone === 'bad') return {tone: 'bad', act: '내일 매도하세요', why: `${dw.title} — 💎 돌파가 실패했습니다.`};
+    if (o.up === false && o.sd === 0) return {tone: 'bad', act: '내일 매도를 검토하세요', why: `오늘 데드크로스(5일선이 20일선 아래로)가 났습니다. 상승 흐름이 끝났다는 신호예요. 최소한 비상 가격 ${stop}에 감시 매도는 꼭 걸어 두세요.`};
+    if (o.vol && o.vol.lv === 'bad') return {tone: 'warn', act: pnl > 0 ? '내일 절반 매도해 이익을 지키세요' : '내일 매도를 검토하세요', why: `${o.vol.t.split(' — ')[0]} — 한참 오른 뒤 거래량이 폭발하면 단기 고점인 경우가 많았습니다(과거 20일 평균 −2.7%).`};
+    if (st[1] === 'B' && rc && rc.state === 'below') return {tone: 'warn', act: `내일 20일선(${won0(rc.line)}) 회복을 지켜보세요`, why: `20일선을 살짝 깼습니다. 다시 올라서면 보유, ${won0(rc.stop)} 아래로 빠지면 절반 이상 매도하세요.`};
+    if (st[1] === 'B') return {tone: 'warn', act: '내일 비중을 절반으로 줄이세요', why: `20일선 아래(🟠 위기)입니다. 나머지는 비상 가격 ${stop}에 감시 매도를 걸어 두세요.`};
+    if (gd.gap > -3) return {tone: 'warn', act: `내일 ${stop} 아래로 내려가면 매도하세요`, why: `비상 가격까지 ${Math.abs(gd.gap).toFixed(1)}%밖에 안 남았습니다. 증권사 앱에 감시(스탑로스) 매도 주문을 걸어 두세요.`};
+    if (st[2] === 'H' && pnl > 0) return {tone: 'warn', act: '내일 일부(1/3) 이익 실현을 검토하세요', why: '과열(60일선과 너무 멂) 구간이라 되돌림이 클 수 있습니다. 남은 물량은 비상 가격으로 지키세요.'};
+    if (o.sc >= 6) return {tone: 'good', act: '보유 유지', why: `상승 조건 ${o.sc}/7을 채우고 있습니다. 비상 가격 ${stop} 감시 매도 주문만 유지하세요.`};
+    return {tone: 'ok', act: '보유 유지', why: `특별한 위험 신호는 없습니다. 비상 가격 ${stop} 감시 매도 주문만 확인하세요.`};
+  }
+
   // ── '내 종목' 탭 화면 ──
   async function render(focus) {
     const root = $('my');
@@ -155,6 +172,7 @@
           <div><span>현재(${g.md(o.d)} 종가)</span><b>${g.fmt(o.c)}</b><em class="${g.ud(o.chg)}">${g.pctf(o.chg)}</em></div>
           <div><span>${h.qty ? `${h.qty.toLocaleString('ko-KR')}주 평가손익` : '평가손익'}</span><b class="${g.ud(b.pnl)}">${h.qty ? won((o.c - h.buyPrice) * h.qty) : '수량 없음'}</b></div>
         </div>
+        ${(() => { const t = todo(h, o, N); return `<div class="todo ${t.tone}"><span>📅 내일 할 일 <small>(${g.md(o.d)} 종가 기준)</small></span><b>${t.act}</b><p>${t.why}</p></div>`; })()}
         ${(() => { const gd = guard(h, o, N._days); return `<div class="guard${gd.hit ? ' hit' : ''}">
           <div><span>🔴 비상 가격 (다음 장중 손절선)</span><b>${g.fmt(Math.ceil(gd.stop))}원</b><em>${gd.hit ? '이미 아래 — 즉시 대응' : `현재가 대비 ${g.pctf(gd.gap)}`} · ${gd.by === '고점' ? `보유 중 고점 ${g.fmt(gd.peak)}원 −10%` : '매수가 −7%'}</em></div>
           <div><span>🟠 위기선 (20일선)</span><b>${gd.m20 ? g.fmt(gd.m20) + '원' : '-'}</b><em>${gd.m20 ? (o.c < gd.m20 ? '이미 아래' : `현재가 대비 ${g.pctf((gd.m20 / o.c - 1) * 100)}`) : ''}</em></div>
@@ -271,6 +289,8 @@
       const o = N[h.code];
       if (!o) return {h, tone: 'mute', text: '현재 상태 자료 없음'};
       const gd = guard(h, o, N._days), pnl = (o.c / h.buyPrice - 1) * 100, st = o.key ? o.key.split('|') : [];
+      const t = todo(h, o, N);
+      if (t.tone !== 'ok' && t.tone !== 'good') return {h, o, pnl, tone: t.tone === 'bad' ? 'bad' : 'warn', text: `📅 ${t.act} — ${t.why.split('. ')[0]}`};
       const dw = G().diaOf && G().diaOf(o, N);
       let tone = 'ok', text = `이상 없음 · 비상 가격 ${Math.ceil(gd.stop).toLocaleString('ko-KR')}원까지 ${Math.abs(gd.gap).toFixed(1)}%`;
       if (gd.hit) { tone = 'bad'; text = `비상 가격(${Math.ceil(gd.stop).toLocaleString('ko-KR')}원) 도달 — 정리를 검토할 때입니다`; }
