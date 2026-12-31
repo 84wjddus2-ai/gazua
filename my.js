@@ -144,7 +144,7 @@
     if (st[1] === 'B' && rc && rc.state === 'below') return {tone: 'warn', act: `내일 20일선(${won0(rc.line)}) 회복을 지켜보세요`, why: `20일선을 살짝 깼습니다. 다시 올라서면 보유, ${won0(rc.stop)} 아래로 빠지면 절반 이상 매도하세요.`};
     if (st[1] === 'B') return {tone: 'warn', act: '내일 비중을 절반으로 줄이세요', why: `20일선 아래(🟠 위기)입니다. 남은 물량은 ${stop} 아래로 떨어지면 자동으로 팔리게 해 두세요.`};
     if (gd.gap > -3) return {tone: 'warn', act: `내일 ${stop} 아래로 내려가면 매도하세요`, why: `비상 가격까지 ${Math.abs(gd.gap).toFixed(1)}%밖에 안 남았습니다. 장중에 그 가격에 닿으면 바로 팔리도록 자동 매도를 걸어 두세요.`};
-    if (st[2] === 'H' && pnl > 0) return {tone: 'warn', act: '내일 일부(1/3) 이익 실현을 검토하세요', why: '과열(60일선과 너무 멂) 구간이라 되돌림이 클 수 있습니다. 남은 물량은 ${stop} 아래로 떨어지면 자동으로 팔리게 해 두세요.'};
+    if (st[2] === 'H' && pnl > 0) return {tone: 'warn', act: '내일 일부(1/3) 이익 실현을 검토하세요', why: `과열(60일선과 너무 멂) 구간이라 되돌림이 클 수 있습니다. 남은 물량은 ${stop} 아래로 떨어지면 자동으로 팔리게 해 두세요.`};
     if (o.sc >= 6) return {tone: 'good', act: '보유 유지', why: `상승 조건 ${o.sc}/7을 채우고 있어요. 내일 따로 할 일은 없고, ${stop} 아래로 떨어지면 자동으로 팔리게만 해 두세요.`};
     return {tone: 'ok', act: '보유 유지', why: `특별한 위험 신호는 없어요. 내일 따로 할 일은 없고, ${stop} 아래로 떨어지면 자동으로 팔리게만 해 두세요.`};
   }
@@ -207,6 +207,11 @@
           <div class="tile"><span>실현손익 (매도 완료)</span><b class="${g.ud(real)}">${realCost ? won(real) : '-'}</b>${realCost ? `<em>${g.pctf(real / realCost * 100)}</em>` : ''}</div></div>`
           : '<p class="none">아직 기록이 없습니다. 일지에서 종목 이름을 누르고 <b>＋ 내 종목에 추가</b>를 누르세요.</p>'}
       </section>
+      <section class="box addbox"><h3 class="box-h">＋ 보유 종목 추가</h3>
+        <p class="fnote">이미 가지고 있는 종목도 넣을 수 있어요. 이름이나 종목코드를 입력하고 고르세요.</p>
+        <input id="addq" list="addlist" placeholder="예: 삼성전자 또는 005930" autocomplete="off">
+        <datalist id="addlist">${N ? Object.entries(N).filter(([k]) => k !== '_days').map(([k, o]) => `<option value="${g.esc(o.n)} (${k})"></option>`).join('') : ''}</datalist>
+        <div class="frow"><button class="btn pri" id="addgo">이 종목 추가</button></div><p class="fnote" id="addmsg"></p></section>
       ${v.hold.length && N ? `<section class="box todosum"><h3 class="box-h">📅 내일 할 일 한눈에</h3>${v.hold.map((h) => { const o = N[h.code]; if (!o) return ''; const t = todo(h, o, N); return `<button class="tsum ${t.tone}" data-open-card="${h.id}"><span>${TI[t.tone]}</span><b>${g.esc(h.name)}</b><em>${t.act}</em></button>`; }).sort((a, b) => ('🔴🟠🟢⚪'.indexOf(a.match(/<span>(.)/u)[1]) - '🔴🟠🟢⚪'.indexOf(b.match(/<span>(.)/u)[1]))).join('')}</section>` : ''}
       ${v.hold.length ? `<p class="tip">💡 <b>장중 대응</b>: 앱은 장 마감 뒤 하루 한 번 갱신됩니다. 각 종목의 <b>🔴 비상 가격</b>을 증권사 앱의 <b>자동 매도(감시 주문·스탑로스)</b>에 걸어 두면, 장중 그 가격에 닿는 순간 자동으로 대응됩니다. 비상 가격은 매일 장 마감 뒤 다시 계산되니 그때 주문 가격도 고쳐 주세요.</p>` : ''}
       ${holdHtml}
@@ -262,6 +267,14 @@
   }
 
   document.addEventListener('click', async (e) => {
+    if (e.target.id === 'addgo') {
+      const q = ($('addq').value || '').trim(), N = await G().nowData();
+      const m = q.match(/\((\d{6})\)$/) || q.match(/^(\d{6})$/);
+      let code = m ? m[1] : null;
+      if (!code && N) { const hit = Object.entries(N).find(([k, o]) => k !== '_days' && o.n === q); if (hit) code = hit[0]; }
+      if (!code || !N || !N[code]) { $('addmsg').textContent = '종목을 찾지 못했어요. 목록에서 골라 주세요.'; return; }
+      G().openStock(code); setTimeout(() => startAdd(code), 400); return;
+    }
     const oc = e.target.closest('[data-open-card]');
     if (oc) { document.querySelector(`.mycard[data-id="${oc.dataset.openCard}"]`)?.scrollIntoView({behavior: 'smooth', block: 'start'}); return; }
     const root = $('my'); if (!root || !root.contains(e.target)) return;
