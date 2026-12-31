@@ -344,12 +344,12 @@
   // ── 첫 화면: 오늘의 브리핑 (초보자용) ──
   //  ① 내 종목 점검 ② 오늘 주목할 종목(검증된 신호만, 최대 5) ③ 조심할 것
   const PICK = {
-    bok: {ic: '⚓', rank: 1.5, why: (r) => `하락하다 한 번 더 깨고 망치형으로 복귀한 뒤(${md(r.bfrom)}), 그 저가를 지키며 직전 고점을 뚫었어요 · 거래량·OBV도 상승`, past: '과거 20일 평균 +3.3% · 오른 비율 56%'},
-    rest: {ic: '💤', rank: 1, why: (r) => `정배열 상승 중 고점 대비 ${r.dd}% 쉬는데, 거래량은 평소의 ${r.pv}배로 줄었어요 — 파는 사람이 적은 ‘쉬는 중’`, past: '과거 20일 평균 +5.0% · 오른 비율 51%'},
-    re: {ic: '🔁', rank: 0, why: '쉬던 상승 종목이 다시 오르기 시작했어요 (장기 정배열 + 5일선 재돌파)', past: '과거 20일 평균 +4.3% · 오른 비율 53%'},
-    cand: {ic: '🌿', rank: 2, why: (r) => `최근 60일 +${r.r60}%로 시장 상위 10%, 과열 없이 정배열 유지 중`, past: '꾸준한 상승으로 이어진 비율이 보통의 2.7배'},
-    rocket: {ic: '🚀', rank: 3, why: (r) => `정배열 종목에 제대로 된 상승 신호 (거래대금 ${fmt(r.amount_eok)}억)`, past: '과거 20일 평균 +2.6% · 오른 비율 45%'},
-    quiet: {ic: '🌱', rank: 4, why: '거래는 적지만 🚀와 같은 상승 신호', past: '과거 20일 평균 +2.2% · 오른 비율 45%'},
+    bok: {name: '저점 확인', ic: '⚓', rank: 1.5, why: (r) => `하락하다 한 번 더 깨고 망치형으로 복귀한 뒤(${md(r.bfrom)}), 그 저가를 지키며 직전 고점을 뚫었어요 · 거래량·OBV도 상승`, past: '과거 20일 평균 +3.3% · 오른 비율 56%'},
+    rest: {name: '쉬어가는 눌림', ic: '💤', rank: 1, why: (r) => `정배열 상승 중 고점 대비 ${r.dd}% 쉬는데, 거래량은 평소의 ${r.pv}배로 줄었어요 — 파는 사람이 적은 ‘쉬는 중’`, past: '과거 20일 평균 +5.0% · 오른 비율 51%'},
+    re: {name: '정배열 복귀', ic: '🔁', rank: 0, why: '쉬던 상승 종목이 다시 오르기 시작했어요 (장기 정배열 + 5일선 재돌파)', past: '과거 20일 평균 +4.3% · 오른 비율 53%'},
+    cand: {name: '꾸준 상승 후보', ic: '🌿', rank: 2, why: (r) => `최근 60일 +${r.r60}%로 시장 상위 10%, 과열 없이 정배열 유지 중`, past: '꾸준한 상승으로 이어진 비율이 보통의 2.7배'},
+    rocket: {name: '로켓', ic: '🚀', rank: 3, why: (r) => `정배열 종목에 제대로 된 상승 신호 (거래대금 ${fmt(r.amount_eok)}억)`, past: '과거 20일 평균 +2.6% · 오른 비율 45%'},
+    quiet: {name: '조용한 상승', ic: '🌱', rank: 4, why: '거래는 적지만 🚀와 같은 상승 신호', past: '과거 20일 평균 +2.2% · 오른 비율 45%'},
   };
   const kindOf = (r) => (r.re ? 're' : r.rest ? 'rest' : r.bok ? 'bok' : r.cand ? 'cand' : r.mark === 'rocket' && r.gc ? 'rocket' : r.quiet ? 'quiet' : null);
   const bItem = (light, code, name, line, sub) => `<button class="bi" data-code="${esc(code)}"><span class="lt">${light}</span><span class="bt"><b>${name}</b><span>${line}</span>${sub ? `<small>${sub}</small>` : ''}</span><span class="go">›</span></button>`;
@@ -361,26 +361,33 @@
     const all = await month(d.slice(0, 7));
     if (sel !== d) return;
     const rows = (all || []).filter((r) => r.date === d);
-    // ② 주목: 종목당 가장 좋은 신호 하나
+    // ② 상승 조건을 많이 채운 종목 (7가지 체크) — 초보자는 이 순서대로만 보면 됨
+    const CK = ['정배열', '과열 아님', '20일선 상승', '일목 삼역호전', '60일 상위 20% 강세', '거래량 경고 없음', '최근 5일 골든크로스'];
+    const SCP = {7: '과거 20일 평균 +7.4% · 오른 비율 57%', 6: '과거 20일 평균 +5.0% · 오른 비율 51%', 5: '과거 20일 평균 +2.0% · 오른 비율 45%'};
     const best = {};
     for (const r of rows) {
       const k = kindOf(r);
-      if (k && (!best[r.code] || PICK[k].rank < PICK[best[r.code].k].rank)) best[r.code] = {r, k};
+      if (!(r.sc >= 5 && (k || r.sc >= 6))) continue;
+      const b = best[r.code];
+      if (!b || r.sc > b.r.sc || (k && !b.k)) best[r.code] = {r, k};
     }
-    // 일목균형표: 구름 안·아래에서 뜬 신호는 한 단계 낮게(맨 뒤, 🟡), 같은 순위면 삼역호전 먼저
-    const low = (x) => (x.k !== 'bok' && (x.r.ichi === 'in' || x.r.ichi === 'down') ? 1 : 0);   // ⚓ 바닥은 원래 구름 아래라 제외
-    const picks = Object.values(best).sort((a, b) => low(a) - low(b) || PICK[a.k].rank - PICK[b.k].rank || (!!b.r.abok - !!a.r.abok) || (b.r.sy || 0) - (a.r.sy || 0) || b.r.amount_eok - a.r.amount_eok);
+    const picks = Object.values(best).sort((a, b) => b.r.sc - a.r.sc || (!!b.k - !!a.k) || (b.k && a.k ? PICK[a.k].rank - PICK[b.k].rank : 0) || (!!b.r.abok - !!a.r.abok) || b.r.amount_eok - a.r.amount_eok);
     const top = picks.slice(0, 5);
+    const dots = (ck) => [...(ck || '')].map((x) => (x === '1' ? '<i class="ck on"></i>' : '<i class="ck"></i>')).join('');
     const pickHtml = top.length ? top.map(({r, k}) => {
-      const P = PICK[k], why = typeof P.why === 'function' ? P.why(r) : P.why;
-      const sl = (p, why) => `<b>손절가 ${fmt(p)}원</b> (${why}, 종가 대비 ${pctf((p / r.close - 1) * 100)})`;
-      const line = (k === 'bok' ? sl(r.blow, '바닥 저가') : k === 'rest' ? sl(r.ma60, '60일선') : k === 'cand' ? sl(r.ma20, '20일선') : sl(Math.ceil(r.close * 0.93), '−7%'))
-        + (r.abok && r.ablow ? ` · ${md(r.abok)} 바닥 확인일에 샀다면 손절가 ${fmt(r.ablow)}원(바닥 저가)` : '');
-      const ab = r.abok ? ` · <b>${md(r.abok)}에 바닥이 확인된 종목에 이어서 나온 상승 신호</b> (과거 이런 경우 바닥 확인 뒤 20일 평균 +14%, 10번 중 8번 상승)` : '';
-      const ich = k === 'bok' ? '' : r.sy ? ' · 일목 삼역호전' : r.ichi === 'in' ? ' · 일목 구름 안(한 단계 낮게)' : r.ichi === 'down' ? ' · 일목 구름 아래(한 단계 낮게)' : '';
-      return bItem(low({r, k}) ? '🟡' : '🟢', r.code, `${P.ic} ${esc(r.name)}`, why + ab + ich, `${line} · ${P.past}`);
+      const P = k ? PICK[k] : null;
+      const NO = ['정배열 아님', '과열(60일선과 너무 멂)', '20일선 꺾임', '일목 삼역호전 아님', '강세 약함', '거래량 경고', '최근 골든크로스 없음'];
+      const miss = [...(r.ck || '')].map((x, i) => (x === '0' ? NO[i] : null)).filter(Boolean);
+      const stop = Math.max(Math.ceil(r.close * 0.93), r.ma20 && r.ma20 < r.close ? Math.ceil(r.ma20) : 0);
+      const sl = `<b>손절가 ${fmt(stop)}원</b> (${stop > Math.ceil(r.close * 0.93) ? '20일선' : '−7%'}, 종가 대비 ${pctf((stop / r.close - 1) * 100)})`;
+      const sig = P ? ` · ${P.ic} ${P.name || ''}`.replace(/ $/, '') : '';
+      const ab = r.abok ? ` · ${md(r.abok)} 바닥 확인 뒤 이어진 상승` : '';
+      return `<button class="bi" data-code="${esc(r.code)}"><span class="lt sc${r.sc}">${r.sc}<small>/7</small></span><span class="bt"><b>${P ? P.ic + ' ' : ''}${esc(r.name)}</b><span class="cks">${dots(r.ck)}</span><span>${miss.length ? `아쉬운 점: ${miss.join(', ')}` : '7가지 조건을 모두 채웠어요'}${ab}</span><small>${sl} · ${SCP[r.sc] || ''}</small></span><span class="go">›</span></button>`;
     }).join('') + (picks.length > 5 ? `<p class="bmore">그 밖에 ${picks.length - 5}종목은 ‘전체 보기’에 있어요.</p>` : '')
-      : '<p class="bnone">오늘은 검증된 신호가 없어요. 쉬어 가는 것도 전략입니다.</p>';
+      : '<p class="bnone">오늘은 상승 조건을 많이 채운 종목이 없어요. 쉬어 가는 것도 전략입니다.</p>';
+    const bokNow = rows.filter((r) => r.bok);
+    const bokHtml = bokNow.length ? `<p class="bwatch">⚓ 오늘 바닥 확인: ${bokNow.map((r) => `${esc(r.name)} (손절가 ${fmt(r.blow)}원)`).join(', ')} — 하락하던 종목이라 점수는 낮지만, 바닥 확인 뒤 과거 20일 평균 +3.3%</p>` : '';
+    const ckHelp = `<details class="mklg"><summary>❔ 7가지 상승 조건</summary><ol class="cklist">${CK.map((x) => `<li>${x}</li>`).join('')}</ol><p class="dwnote">2025~2026년 데이터: 7개 모두 20일 평균 +7.4%(57% 상승) · 6개 +5.0%(51%) · 5개 +2.0% · 4개 이하 약 −0.5%(42% 안팎). 점수가 높아도 손절가는 꼭 지키세요.</p></details>`;
     // ③ 조심 + 🟡 지켜보기 (진행 중인 신호 상태)
     const G = await sigData(d);
     if (sel !== d) return;
@@ -414,12 +421,12 @@
     const guide = (() => { try { return !localStorage.getItem('gazua.guide.v1'); } catch (e) { return false; } })();
     el.innerHTML = `
       ${guide ? `<div class="bguide"><b>👋 이 앱 보는 법</b>
-        <ol><li><b>내 종목</b>에 위험 표시(🔴🟠)가 있는지 먼저 봅니다.</li><li><b>오늘 주목할 종목</b>(🟢)을 눌러 설명을 읽어 봅니다.</li><li>샀다면 💼에 기록하고, 알려 주는 <b>비상 가격</b>을 꼭 지킵니다.</li></ol>
+        <ol><li><b>내 종목</b>에 위험 표시(🔴🟠)가 있는지 먼저 봅니다.</li><li><b>상승 조건 점수</b>(7점 만점)가 높은 종목부터 눌러 봅니다. 초록 점이 많을수록 조건을 많이 채운 종목이에요.</li><li>샀다면 💼에 기록하고, 알려 주는 <b>비상 가격</b>을 꼭 지킵니다.</li></ol>
         <p>원칙: 과열 종목 추격 금지 · 비상 가격에선 기계적으로 정리 · 신호 하나만 믿고 몰빵 금지</p>
         <button class="btn" id="guideok">알겠어요</button></div>` : ''}
       <h2 class="btitle">${md(d)} 브리핑${d === latest ? '' : ' <small>(지난 날짜)</small>'}</h2>
       <section class="bcard"><h3>① 💼 내 종목 점검</h3>${myHtml}</section>
-      <section class="bcard"><h3>② 👀 오늘 주목할 종목 <span class="cnt">${Math.min(picks.length, 5)}</span></h3>${pickHtml}
+      <section class="bcard"><h3>② 🏆 상승 조건을 많이 채운 종목 <span class="cnt">${Math.min(picks.length, 5)}</span></h3>${ckHelp}${pickHtml}${bokHtml}
         ${watch.length ? `<p class="bwatch">🟡 지켜보는 중: ${watch.slice(0, 6).join(', ')}${watch.length > 6 ? ' 외' : ''}</p>` : ''}</section>
       <section class="bcard"><h3>③ ⚠️ 조심할 것 <span class="cnt">${warn.length}</span></h3>${warn.length ? warn.slice(0, 5).join('') + (warn.length > 5 ? `<p class="bmore">그 밖에 ${warn.length - 5}종목</p>` : '') : '<p class="bnone">오늘 새로 위험해진 신호는 없어요. (계속 위기인 종목은 ‘전체 보기 → 진행 중인 신호’에)</p>'}</section>
       <p class="bnote">🟢 관심 · 🟡 지켜보기 · 🟠 비중 점검 · 🔴 조심/정리. 기술적 분류일 뿐 매수 추천이 아닙니다.</p>`;

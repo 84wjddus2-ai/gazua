@@ -363,3 +363,11 @@ button.sig .rcl{color:#1d4fa0;font-weight:600}
 details.adv{margin-top:14px}details.adv>summary{cursor:pointer;font-weight:700;font-size:15px;padding:12px 14px;background:var(--card);border:1px solid var(--line);border-radius:14px;list-style:none}
 details.adv>summary::-webkit-details-marker{display:none}details.adv>summary small{font-weight:400;color:var(--mute);font-size:12px;margin-left:4px}
 details.adv[open]>summary{margin-bottom:4px}
+
+.lt.sc7,.lt.sc6,.lt.sc5{font-weight:800;font-size:18px;min-width:38px;text-align:center;border-radius:10px;padding:4px 2px;color:#fff}
+.lt.sc7{background:#16a34a}.lt.sc6{background:#22c55e}.lt.sc5{background:#eab308}
+.lt small{font-size:10px;font-weight:600;opacity:.9}
+.cks{display:flex;gap:3px;margin:3px 0}
+.ck{width:10px;height:10px;border-radius:50%;background:#d1d5db;display:inline-block}
+.ck.on{background:#16a34a}
+.cklist{margin:6px 0 4px 18px;padding:0;font-size:13px;line-height:1.6}
