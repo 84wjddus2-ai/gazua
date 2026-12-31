@@ -139,15 +139,23 @@
     const dw = g.diaOf && g.diaOf(o, N), rc = reclaim(o), stop = won0(gd.stop);
     if (gd.hit) return {tone: 'bad', act: '내일 매도하세요', why: `종가가 비상 가격 ${stop} 아래로 마감했습니다. 손절 원칙대로 정리하세요. (과거 로켓이 −7%를 찍으면 3개 중 2개는 결국 회복했지만, 그 전에 4개 중 3개가 −15%보다 더 빠졌습니다)`};
     if (dw && dw.tone === 'bad') return {tone: 'bad', act: '내일 매도하세요', why: `${dw.title} — 💎 돌파가 실패했습니다.`};
-    if (o.up === false && o.sd === 0) return {tone: 'bad', act: '내일 매도를 검토하세요', why: `오늘 데드크로스(5일선이 20일선 아래로)가 났습니다. 상승 흐름이 끝났다는 신호예요. 최소한 비상 가격 ${stop}에 감시 매도는 꼭 걸어 두세요.`};
+    if (o.up === false && o.sd === 0) return {tone: 'bad', act: '내일 매도를 검토하세요', why: `오늘 데드크로스(5일선이 20일선 아래로)가 났습니다. 상승 흐름이 끝났다는 신호예요. 팔지 않는다면 적어도 ${stop} 아래로 떨어질 때 자동으로 팔리게 해 두세요(아래 ‘자동 매도 걸기’).`};
     if (o.vol && o.vol.lv === 'bad') return {tone: 'warn', act: pnl > 0 ? '내일 절반 매도해 이익을 지키세요' : '내일 매도를 검토하세요', why: `${o.vol.t.split(' — ')[0]} — 한참 오른 뒤 거래량이 폭발하면 단기 고점인 경우가 많았습니다(과거 20일 평균 −2.7%).`};
     if (st[1] === 'B' && rc && rc.state === 'below') return {tone: 'warn', act: `내일 20일선(${won0(rc.line)}) 회복을 지켜보세요`, why: `20일선을 살짝 깼습니다. 다시 올라서면 보유, ${won0(rc.stop)} 아래로 빠지면 절반 이상 매도하세요.`};
-    if (st[1] === 'B') return {tone: 'warn', act: '내일 비중을 절반으로 줄이세요', why: `20일선 아래(🟠 위기)입니다. 나머지는 비상 가격 ${stop}에 감시 매도를 걸어 두세요.`};
-    if (gd.gap > -3) return {tone: 'warn', act: `내일 ${stop} 아래로 내려가면 매도하세요`, why: `비상 가격까지 ${Math.abs(gd.gap).toFixed(1)}%밖에 안 남았습니다. 증권사 앱에 감시(스탑로스) 매도 주문을 걸어 두세요.`};
-    if (st[2] === 'H' && pnl > 0) return {tone: 'warn', act: '내일 일부(1/3) 이익 실현을 검토하세요', why: '과열(60일선과 너무 멂) 구간이라 되돌림이 클 수 있습니다. 남은 물량은 비상 가격으로 지키세요.'};
-    if (o.sc >= 6) return {tone: 'good', act: '보유 유지', why: `상승 조건 ${o.sc}/7을 채우고 있습니다. 비상 가격 ${stop} 감시 매도 주문만 유지하세요.`};
-    return {tone: 'ok', act: '보유 유지', why: `특별한 위험 신호는 없습니다. 비상 가격 ${stop} 감시 매도 주문만 확인하세요.`};
+    if (st[1] === 'B') return {tone: 'warn', act: '내일 비중을 절반으로 줄이세요', why: `20일선 아래(🟠 위기)입니다. 남은 물량은 ${stop} 아래로 떨어지면 자동으로 팔리게 해 두세요.`};
+    if (gd.gap > -3) return {tone: 'warn', act: `내일 ${stop} 아래로 내려가면 매도하세요`, why: `비상 가격까지 ${Math.abs(gd.gap).toFixed(1)}%밖에 안 남았습니다. 장중에 그 가격에 닿으면 바로 팔리도록 자동 매도를 걸어 두세요.`};
+    if (st[2] === 'H' && pnl > 0) return {tone: 'warn', act: '내일 일부(1/3) 이익 실현을 검토하세요', why: '과열(60일선과 너무 멂) 구간이라 되돌림이 클 수 있습니다. 남은 물량은 ${stop} 아래로 떨어지면 자동으로 팔리게 해 두세요.'};
+    if (o.sc >= 6) return {tone: 'good', act: '보유 유지', why: `상승 조건 ${o.sc}/7을 채우고 있어요. 내일 따로 할 일은 없고, ${stop} 아래로 떨어지면 자동으로 팔리게만 해 두세요.`};
+    return {tone: 'ok', act: '보유 유지', why: `특별한 위험 신호는 없어요. 내일 따로 할 일은 없고, ${stop} 아래로 떨어지면 자동으로 팔리게만 해 두세요.`};
   }
+
+  const TI = {bad: '🔴', warn: '🟠', good: '🟢', ok: '⚪'};
+  const AUTO = `<details class="autohelp"><summary>❔ 자동 매도 걸기(감시 주문)가 뭐예요?</summary>
+    <p>앱은 장이 끝난 뒤 하루 한 번만 갱신돼서, 장중에 갑자기 떨어지면 알려 드릴 수가 없어요. 그래서 증권사 앱에 <b>“이 가격 아래로 떨어지면 자동으로 팔아 줘”</b>라는 주문을 미리 걸어 두는 거예요. 증권사마다 이름이 달라요: <b>감시 주문 · 자동 감시 주문 · 스탑로스 · 손절 주문 · 조건부 주문</b>.</p>
+    <p>걸 때는 종목을 고르고 → 조건을 <b>“현재가가 ○원 이하가 되면”</b> → 주문을 <b>“매도, 시장가(또는 조금 낮은 지정가), 보유 수량 전부”</b>로 넣으면 됩니다. 가격은 카드의 <b>🔴 비상 가격</b>을 쓰세요.</p>
+    <p>비상 가격은 주가가 오르면 함께 올라가요(보유 중 고점 −10%). 그러니 앱에서 비상 가격이 바뀌면 주문 가격도 같이 고쳐 주세요. 대부분 주문 유효 기간이 있어서 기간이 끝나면 다시 걸어야 해요.</p></details>`;
+  const todoBox = (t, o) => `<div class="todo ${t.tone}"><div class="todo-h">📅 내일 할 일 <small>${G().md(o.d)} 종가 기준</small></div>
+    <div class="todo-b"><span class="todo-i">${TI[t.tone]}</span><b>${t.act}</b></div><p>${t.why}</p>${AUTO}</div>`;
 
   // ── '내 종목' 탭 화면 ──
   async function render(focus) {
@@ -167,12 +175,12 @@
       return `<article class="mycard${h.code === focus ? ' focus' : ''}" data-id="${h.id}">
         <div class="mc-top"><button class="mc-name" data-open="${g.esc(h.code)}">${g.esc(h.name)} <small>${g.esc(o.mk)} · ${g.esc(h.code)}</small></button>
           <span class="mc-ret ${g.ud(b.pnl)}">${g.pctf(b.pnl)}</span></div>
+        ${(() => { const t = todo(h, o, N); return todoBox(t, o); })()}
         <div class="mc-nums">
           <div><span>매수</span><b>${g.fmt(h.buyPrice)}</b><em>${g.md(h.buyDate)}</em></div>
           <div><span>현재(${g.md(o.d)} 종가)</span><b>${g.fmt(o.c)}</b><em class="${g.ud(o.chg)}">${g.pctf(o.chg)}</em></div>
           <div><span>${h.qty ? `${h.qty.toLocaleString('ko-KR')}주 평가손익` : '평가손익'}</span><b class="${g.ud(b.pnl)}">${h.qty ? won((o.c - h.buyPrice) * h.qty) : '수량 없음'}</b></div>
         </div>
-        ${(() => { const t = todo(h, o, N); return `<div class="todo ${t.tone}"><span>📅 내일 할 일 <small>(${g.md(o.d)} 종가 기준)</small></span><b>${t.act}</b><p>${t.why}</p></div>`; })()}
         ${(() => { const gd = guard(h, o, N._days); return `<div class="guard${gd.hit ? ' hit' : ''}">
           <div><span>🔴 비상 가격 (다음 장중 손절선)</span><b>${g.fmt(Math.ceil(gd.stop))}원</b><em>${gd.hit ? '이미 아래 — 즉시 대응' : `현재가 대비 ${g.pctf(gd.gap)}`} · ${gd.by === '고점' ? `보유 중 고점 ${g.fmt(gd.peak)}원 −10%` : '매수가 −7%'}</em></div>
           <div><span>🟠 위기선 (20일선)</span><b>${gd.m20 ? g.fmt(gd.m20) + '원' : '-'}</b><em>${gd.m20 ? (o.c < gd.m20 ? '이미 아래' : `현재가 대비 ${g.pctf((gd.m20 / o.c - 1) * 100)}`) : ''}</em></div>
@@ -199,7 +207,8 @@
           <div class="tile"><span>실현손익 (매도 완료)</span><b class="${g.ud(real)}">${realCost ? won(real) : '-'}</b>${realCost ? `<em>${g.pctf(real / realCost * 100)}</em>` : ''}</div></div>`
           : '<p class="none">아직 기록이 없습니다. 일지에서 종목 이름을 누르고 <b>＋ 내 종목에 추가</b>를 누르세요.</p>'}
       </section>
-      ${v.hold.length ? `<p class="tip">💡 <b>장중 대응</b>: 앱은 장 마감 뒤 하루 한 번 갱신됩니다. 각 종목의 <b>🔴 비상 가격</b>을 증권사 앱의 <b>감시(스탑로스) 매도 주문</b>에 걸어 두면, 장중 그 가격에 닿는 순간 자동으로 대응됩니다. 비상 가격은 매일 장 마감 뒤 다시 계산되니 그때 주문 가격도 고쳐 주세요.</p>` : ''}
+      ${v.hold.length && N ? `<section class="box todosum"><h3 class="box-h">📅 내일 할 일 한눈에</h3>${v.hold.map((h) => { const o = N[h.code]; if (!o) return ''; const t = todo(h, o, N); return `<button class="tsum ${t.tone}" data-open-card="${h.id}"><span>${TI[t.tone]}</span><b>${g.esc(h.name)}</b><em>${t.act}</em></button>`; }).sort((a, b) => ('🔴🟠🟢⚪'.indexOf(a.match(/<span>(.)/u)[1]) - '🔴🟠🟢⚪'.indexOf(b.match(/<span>(.)/u)[1]))).join('')}</section>` : ''}
+      ${v.hold.length ? `<p class="tip">💡 <b>장중 대응</b>: 앱은 장 마감 뒤 하루 한 번 갱신됩니다. 각 종목의 <b>🔴 비상 가격</b>을 증권사 앱의 <b>자동 매도(감시 주문·스탑로스)</b>에 걸어 두면, 장중 그 가격에 닿는 순간 자동으로 대응됩니다. 비상 가격은 매일 장 마감 뒤 다시 계산되니 그때 주문 가격도 고쳐 주세요.</p>` : ''}
       ${holdHtml}
       ${v.sold.length ? `<section class="box"><h3 class="box-h">매도 완료 <span class="cnt">${v.sold.length}</span></h3>${soldHtml}</section>` : ''}
       <details class="box fold"><summary>🔁 다른 기기로 옮기기 (백업 코드)</summary>
@@ -253,6 +262,8 @@
   }
 
   document.addEventListener('click', async (e) => {
+    const oc = e.target.closest('[data-open-card]');
+    if (oc) { document.querySelector(`.mycard[data-id="${oc.dataset.openCard}"]`)?.scrollIntoView({behavior: 'smooth', block: 'start'}); return; }
     const root = $('my'); if (!root || !root.contains(e.target)) return;
     const t = e.target.closest('button'); if (!t) return;
     const v = read();
