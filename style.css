@@ -371,3 +371,12 @@ details.adv[open]>summary{margin-bottom:4px}
 .ck{width:10px;height:10px;border-radius:50%;background:#d1d5db;display:inline-block}
 .ck.on{background:#16a34a}
 .cklist{margin:6px 0 4px 18px;padding:0;font-size:13px;line-height:1.6}
+
+.todo{margin:10px 0;padding:10px 12px;border-radius:12px;border:2px solid #d1d5db;background:#f9fafb}
+.todo span{display:block;font-size:12px;color:#6b7280}
+.todo b{display:block;font-size:17px;margin:2px 0}
+.todo p{margin:0;font-size:13px;line-height:1.5}
+.todo.bad{border-color:#ef4444;background:#fef2f2}.todo.bad b{color:#dc2626}
+.todo.warn{border-color:#f59e0b;background:#fffbeb}.todo.warn b{color:#b45309}
+.todo.good{border-color:#22c55e;background:#f0fdf4}.todo.good b{color:#15803d}
+@media (prefers-color-scheme: dark){.todo{background:#1f2937;border-color:#374151}.todo.bad{background:#3b1414}.todo.warn{background:#3a2a0a}.todo.good{background:#0f2e1a}.todo span{color:#9ca3af}}
