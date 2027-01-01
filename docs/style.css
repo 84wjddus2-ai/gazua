@@ -393,3 +393,6 @@ details.adv[open]>summary{margin-bottom:4px}
 @media (prefers-color-scheme: dark){.todo,.tsum{background:#1f2937;border-color:#4b5563}.todo.bad,.tsum.bad{background:#3b1414}.todo.warn,.tsum.warn{background:#3a2a0a}.todo.good,.tsum.good{background:#0f2e1a}.todo.bad b,.tsum.bad em{color:#fca5a5}.todo.warn b,.tsum.warn em{color:#fcd34d}.todo.good b,.tsum.good em{color:#86efac}.autohelp summary{color:#93c5fd}}
 
 .addbox input{width:100%;box-sizing:border-box;font-size:16px;padding:10px 12px;border:2px solid #d1d5db;border-radius:10px;margin:6px 0}
+
+.myform .chk{display:flex;gap:8px;align-items:center;font-size:14px;margin:6px 0}.myform .chk input{width:20px;height:20px}
+.mc-btn{flex-wrap:wrap}

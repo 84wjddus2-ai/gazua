@@ -24,6 +24,8 @@
       <label>매수가 (원)<input id="f-price" inputmode="decimal" value="${o ? o.c : ''}"></label>
       <label>수량 (주, 선택)<input id="f-qty" inputmode="numeric" placeholder="비워 두면 수익률만"></label>
       <label>매수일<input id="f-date" type="date" value="${o ? o.d : today()}"></label>
+      <label class="chk"><input id="f-half" type="checkbox" checked> 분할 매수 1차예요 (계획한 금액의 <b>절반만</b> 샀어요)</label>
+      <p class="fnote">체크하면 오르는 게 확인될 때 ‘내일 나머지 절반 추가 매수’를 알려 드려요. 한 번에 다 샀으면 체크를 빼세요.</p>
       <div class="frow"><button class="btn pri" id="f-save">저장</button><button class="btn" id="f-cancel">취소</button></div>
       <p class="fnote">기록은 이 폰 안에만 저장됩니다.</p>`;
     const act = body.querySelector('.sh-act');
@@ -33,7 +35,7 @@
       const price = num($('f-price').value), qty = num($('f-qty').value), date = $('f-date').value || today();
       if (!price || price <= 0) { $('f-price').focus(); return; }
       const v = read();
-      v.hold.push({id: uid(), code, name: o ? o.n : code, market: o ? o.mk : '', buyPrice: price, qty: qty || null, buyDate: date});
+      v.hold.push({id: uid(), code, name: o ? o.n : code, market: o ? o.mk : '', buyPrice: price, firstPrice: price, qty: qty || null, buyDate: date, stage: $('f-half').checked ? 'half' : 'full'});
       if (!write(v)) return;
       G().closeSheet(); show(code);
     };
@@ -58,6 +60,7 @@
     if (h.buyDate < (ds[0] || '')) from = 0;
     for (let i = from; i < cl.length; i++) if (cl[i] != null) peak = Math.max(peak, cl[i]);
     const byBuy = h.buyPrice * 0.93, byPeak = peak * 0.90;
+    if (h.halfSold) { const st2 = (h.firstPrice || h.buyPrice) * 0.86; return {peak, stop: st2, by: '1차 −14%', gap: (st2 / o.c - 1) * 100, hit: o.c <= st2, m20: o.ma[20]}; }
     const stop = Math.max(byBuy, byPeak);
     return {peak, stop, by: byPeak > byBuy ? '고점' : '매수가', gap: (stop / o.c - 1) * 100, hit: o.c <= stop, m20: o.ma[20]};
   }
@@ -137,16 +140,24 @@
     const g = G(), gd = guard(h, o, N._days), won0 = (x) => `${Math.ceil(x).toLocaleString('ko-KR')}원`;
     const pnl = (o.c / h.buyPrice - 1) * 100, st = o.key ? o.key.split('|') : [];
     const dw = g.diaOf && g.diaOf(o, N), rc = reclaim(o), stop = won0(gd.stop);
-    if (gd.hit) return {tone: 'bad', act: '내일 매도하세요', why: `종가가 비상 가격 ${stop} 아래로 마감했습니다. 손절 원칙대로 정리하세요. (과거 로켓이 −7%를 찍으면 3개 중 2개는 결국 회복했지만, 그 전에 4개 중 3개가 −15%보다 더 빠졌습니다)`};
+    const e0 = h.firstPrice || h.buyPrice, won1 = (x) => `${Math.ceil(x).toLocaleString('ko-KR')}원`;
+    const held = (N._days || []).filter((d) => d > h.buyDate).length;      // 산 뒤 지난 거래일(최근 60일 안)
+    if (h.halfSold && gd.hit) return {tone: 'bad', act: '내일 남은 절반도 매도하세요', why: `1차 매수가의 −14%(${stop}) 아래로 마감했습니다. 남은 물량을 정리하세요.`};
+    if (h.halfSold && o.up === false && o.sd === 0) return {tone: 'bad', act: '내일 남은 절반도 매도하세요', why: '오늘 데드크로스(5일선이 20일선 아래로)가 났습니다. 절반 매도 뒤 남긴 물량은 데드크로스에서 정리하는 규칙이에요.'};
+    if (gd.hit && gd.by === '매수가') return {tone: 'bad', act: '내일 절반 매도하세요', why: `손절선(매수가 −7%, ${stop})에 닿았습니다. <b>절반은 정리</b>하고, 나머지 절반은 ${won1(e0 * 0.86)}(1차 매수가 −14%) 아래로 가거나 데드크로스가 나면 정리하세요. 과거 이렇게 나눠 팔아도 평균 수익은 거의 같았고, 다시 오르는 종목의 기회는 남겨 둡니다. 정리하면 ‘½ 절반 매도’ 버튼으로 기록하세요.`};
+    if (gd.hit) return {tone: 'bad', act: '내일 매도하세요', why: `보유 중 고점 대비 −10%(${stop}) 아래로 마감했습니다. ${o.c > e0 ? '이익을 지키려면 정리하세요.' : '손절 원칙대로 정리하세요.'} (과거 로켓이 −7%를 찍으면 3개 중 2개는 결국 회복했지만, 그 전에 4개 중 3개가 −15%보다 더 빠졌습니다)`};
     if (dw && dw.tone === 'bad') return {tone: 'bad', act: '내일 매도하세요', why: `${dw.title} — 💎 돌파가 실패했습니다.`};
     if (o.up === false && o.sd === 0) return {tone: 'bad', act: '내일 매도를 검토하세요', why: `오늘 데드크로스(5일선이 20일선 아래로)가 났습니다. 상승 흐름이 끝났다는 신호예요. 팔지 않는다면 적어도 ${stop} 아래로 떨어질 때 자동으로 팔리게 해 두세요(아래 ‘자동 매도 걸기’).`};
     if (o.vol && o.vol.lv === 'bad') return {tone: 'warn', act: pnl > 0 ? '내일 절반 매도해 이익을 지키세요' : '내일 매도를 검토하세요', why: `${o.vol.t.split(' — ')[0]} — 한참 오른 뒤 거래량이 폭발하면 단기 고점인 경우가 많았습니다(과거 20일 평균 −2.7%).`};
+    if (h.stage === 'half' && !h.halfSold && held >= 5 && o.c >= e0 * 1.05 && o.ma[20] && o.c > o.ma[20]) return {tone: 'good', act: '내일 나머지 절반 추가 매수를 검토하세요', why: `1차 매수 뒤 ${held}거래일, 종가가 1차 매수가보다 ${(((o.c / e0) - 1) * 100).toFixed(1)}% 위이고 20일선 위예요. 오르는 게 확인됐을 때 나머지를 넣는 ‘불타기’ 조건을 채웠습니다. 사면 ‘＋ 추가 매수’ 버튼으로 기록하세요. 추가한 뒤 손절선은 평균 매수가 −7%(또는 고점 −10%)입니다.`};
     if (st[1] === 'B' && rc && rc.state === 'below') return {tone: 'warn', act: `내일 20일선(${won0(rc.line)}) 회복을 지켜보세요`, why: `20일선을 살짝 깼습니다. 다시 올라서면 보유, ${won0(rc.stop)} 아래로 빠지면 절반 이상 매도하세요.`};
+    if (st[1] === 'B' && h.halfSold) return {tone: 'warn', act: '남은 절반 유지 (더 줄이지 않아요)', why: `이미 절반을 팔았어요. 20일선 아래지만 남은 물량은 ${stop} 아래로 가거나 데드크로스가 나면 정리하는 규칙입니다. 그 가격에 자동 매도를 걸어 두세요.`};
     if (st[1] === 'B') return {tone: 'warn', act: '내일 비중을 절반으로 줄이세요', why: `20일선 아래(🟠 위기)입니다. 남은 물량은 ${stop} 아래로 떨어지면 자동으로 팔리게 해 두세요.`};
     if (gd.gap > -3) return {tone: 'warn', act: `내일 ${stop} 아래로 내려가면 매도하세요`, why: `비상 가격까지 ${Math.abs(gd.gap).toFixed(1)}%밖에 안 남았습니다. 장중에 그 가격에 닿으면 바로 팔리도록 자동 매도를 걸어 두세요.`};
     if (st[2] === 'H' && pnl > 0) return {tone: 'warn', act: '내일 일부(1/3) 이익 실현을 검토하세요', why: `과열(60일선과 너무 멂) 구간이라 되돌림이 클 수 있습니다. 남은 물량은 ${stop} 아래로 떨어지면 자동으로 팔리게 해 두세요.`};
-    if (o.sc >= 6) return {tone: 'good', act: '보유 유지', why: `상승 조건 ${o.sc}/7을 채우고 있어요. 내일 따로 할 일은 없고, ${stop} 아래로 떨어지면 자동으로 팔리게만 해 두세요.`};
-    return {tone: 'ok', act: '보유 유지', why: `특별한 위험 신호는 없어요. 내일 따로 할 일은 없고, ${stop} 아래로 떨어지면 자동으로 팔리게만 해 두세요.`};
+    const nxt = h.stage === 'half' && !h.halfSold ? ` 추가 매수 조건: 산 지 5거래일 뒤(지금 ${held}일째) 종가 ${won1(e0 * 1.05)}(+5%) 이상 & 20일선 위.` : h.halfSold ? ' 절반 매도 뒤 남은 물량은 데드크로스가 나면 정리합니다.' : '';
+    if (o.sc >= 6) return {tone: 'good', act: '보유 유지', why: `상승 조건 ${o.sc}/7을 채우고 있어요. 내일 따로 할 일은 없고, ${stop} 아래로 떨어지면 자동으로 팔리게만 해 두세요.${nxt}`};
+    return {tone: 'ok', act: '보유 유지', why: `특별한 위험 신호는 없어요. 내일 따로 할 일은 없고, ${stop} 아래로 떨어지면 자동으로 팔리게만 해 두세요.${nxt}`};
   }
 
   const TI = {bad: '🔴', warn: '🟠', good: '🟢', ok: '⚪'};
@@ -224,13 +235,45 @@
       <p class="sh-note">확률은 2025년 이후 전 종목(그날 거래대금 10억 이상)에서 지금과 같은 상태였던 날의 20거래일 뒤 결과입니다. 미래를 보장하지 않으며, 기술적 분류일 뿐 매수 추천이 아닙니다.</p>`;
     if (focus) { const el = root.querySelector('.mycard.focus'); if (el) el.scrollIntoView({block: 'start'}); }
   }
-  const btns = (h) => `<div class="frow mc-btn"><button class="btn pri" data-sell="${h.id}">매도 기록</button><button class="btn" data-edit="${h.id}">수정</button><button class="btn ghost" data-del="${h.id}">삭제</button></div>`;
+  const btns = (h) => `<div class="frow mc-btn">${h.stage === 'half' && !h.halfSold ? `<button class="btn pri" data-addbuy="${h.id}">＋ 추가 매수</button>` : ''}${!h.halfSold ? `<button class="btn" data-halfsell="${h.id}">½ 절반 매도</button>` : ''}<button class="btn pri" data-sell="${h.id}">${h.halfSold ? '남은 물량 매도' : '전량 매도'}</button><button class="btn" data-edit="${h.id}">수정</button><button class="btn ghost" data-del="${h.id}">삭제</button></div>`;
 
   function form(card, h, mode) {
     const g = G();
     card.querySelector('.myform')?.remove();
     const f = document.createElement('div');
     f.className = 'myform';
+    const cur = card.querySelector('.mc-nums div:nth-child(2) b')?.textContent.replace(/,/g, '') || '';
+    if (mode === 'addbuy' || mode === 'halfsell') {
+      f.innerHTML = mode === 'addbuy' ? `<h4>＋ 추가 매수 (분할 매수 2차)</h4>
+        <label>추가 매수가 (원)<input id="a-price" inputmode="decimal" value="${cur}"></label>
+        <label>추가 수량 (주${h.qty ? '' : ', 1차 수량을 안 적었으면 비워 두세요'})<input id="a-qty" inputmode="numeric" value="${h.qty || ''}"></label>
+        <p class="fnote">평균 매수가로 합쳐서 계산합니다. 손절선은 평균 매수가 −7%(또는 보유 중 고점 −10%)가 됩니다.</p>
+        <div class="frow"><button class="btn pri" id="a-ok">저장</button><button class="btn" id="a-no">취소</button></div>`
+        : `<h4>½ 절반 매도 (분할 매도)</h4>
+        <label>매도가 (원)<input id="a-price" inputmode="decimal" value="${cur}"></label>
+        <label>매도일<input id="a-date" type="date" value="${today()}"></label>
+        <p class="fnote">절반은 매도 완료로 옮기고, 남은 절반의 손절선은 1차 매수가 −14%(${Math.ceil((h.firstPrice || h.buyPrice) * 0.86).toLocaleString('ko-KR')}원) 또는 데드크로스가 됩니다.</p>
+        <div class="frow"><button class="btn pri" id="a-ok">저장</button><button class="btn" id="a-no">취소</button></div>`;
+      card.querySelector('.mc-btn').before(f);
+      $('a-no').onclick = () => f.remove();
+      $('a-ok').onclick = () => {
+        const p = num($('a-price').value); if (!p) return;
+        const v = read(), x = v.hold.find((y) => y.id === h.id); if (!x) return;
+        x.firstPrice = x.firstPrice || x.buyPrice;
+        if (mode === 'addbuy') {
+          const q2 = num($('a-qty').value);
+          if (x.qty && q2) { x.buyPrice = (x.buyPrice * x.qty + p * q2) / (x.qty + q2); x.qty += q2; } else x.buyPrice = (x.buyPrice + p) / 2;
+          x.stage = 'full';
+        } else {
+          const half = x.qty ? Math.floor(x.qty / 2) : null;
+          v.sold.push({...x, id: uid(), qty: half, sellPrice: p, sellDate: $('a-date').value || today(), partial: true});
+          if (x.qty) x.qty -= half;
+          x.halfSold = true; x.stage = 'full';
+        }
+        if (write(v)) render(x.code);
+      };
+      return;
+    }
     f.innerHTML = mode === 'sell' ? `<h4>매도 기록</h4>
         <label>매도가 (원)<input id="s-price" inputmode="decimal" value="${card.querySelector('.mc-nums div:nth-child(2) b')?.textContent.replace(/,/g, '') || ''}"></label>
         <label>매도일<input id="s-date" type="date" value="${today()}"></label>
@@ -281,6 +324,11 @@
     const t = e.target.closest('button'); if (!t) return;
     const v = read();
     if (t.dataset.open) { G().openStock(t.dataset.open); return; }
+    if (t.dataset.addbuy || t.dataset.halfsell) {
+      const id = t.dataset.addbuy || t.dataset.halfsell, h = v.hold.find((x) => x.id === id);
+      if (h) form(t.closest('.mycard'), h, t.dataset.addbuy ? 'addbuy' : 'halfsell');
+      return;
+    }
     if (t.dataset.sell || t.dataset.edit) {
       const id = t.dataset.sell || t.dataset.edit, h = v.hold.find((x) => x.id === id);
       if (h) form(t.closest('.mycard'), h, t.dataset.sell ? 'sell' : 'edit');

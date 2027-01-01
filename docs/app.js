@@ -295,6 +295,7 @@
         ${o.bot && o.bot.st === 'ok' ? `<dt>바닥 확인</dt><dd>${o.bot.st === 'ok' ? `⚓ <b>저점 확인</b> (${md(o.bot.okd)}) — ${md(o.bot.d)} 바닥 후보 저가 ${fmt(o.bot.low)}원을 지키며 직전 고점 ${fmt(o.bot.hi)}원 돌파, 거래량·OBV 상승. <b>손절가 ${fmt(o.bot.low)}원</b> (바닥 저가, 지금 종가 대비 ${pctf((o.bot.low / o.c - 1) * 100)})` : o.bot.st === 'wait' ? `🟡 바닥 후보 (${md(o.bot.d)}) — 한 번 깨고 망치형으로 복귀${o.bot.vx >= 1.5 ? ` · 거래량 ${o.bot.vx}배` : ''}${o.bot.div ? ' · OBV 버팀' : ''}. 아직 사는 자리 아님: ${fmt(o.bot.hi)}원 위로 마감 + 거래량·OBV 상승을 기다림 (후보일에 사면 과거 −0.6%, 확인 뒤 +3.3%)` : `⚪ ${md(o.bot.d)} 바닥 후보였지만 확인 실패 — 저가를 깨거나 10일 안에 돌파 못 함. 아직 ‘떨어지는 중’으로 보고 기다리기`}</dd>` : ''}
         ${o.ichi ? `<dt>일목균형표</dt><dd>${o.ichi.pos === 'up' ? (o.ichi.sy ? '🟢 <b>삼역호전</b> — 구름 위 + 전환선 &gt; 기준선 + 후행스팬 위 (정배열 골든크로스 중 이 경우 과거 20일 평균 +3.5%)' : '🟢 구름대 위') : o.ichi.pos === 'in' ? '🟠 구름대 안 — 위로 뚫기 전까지는 한 단계 낮게 보기' : '🔴 구름대 아래 — 저항이 위에 남아 있음'} · 구름 ${fmt(o.ichi.bot)}~${fmt(o.ichi.top)}원</dd>` : ''}
         ${o.vol ? `<dt>거래량 읽기</dt><dd>${{bad: '🔴', warn: '🟠', good: '🟢', info: '⚪'}[o.vol.lv]} ${esc(o.vol.t)}</dd>` : ''}
+        ${o.sig && o.sig.mark === 'rocket' && (N._days || []).filter((d) => d > o.sig.d).length <= 5 ? `<dt>💡 분할 매수</dt><dd>${md(o.sig.d)} 🚀 로켓 — 사려면 <b>오늘은 계획한 금액의 절반만</b>. 5거래일 뒤 종가가 ${fmt(Math.ceil(o.c * 1.05))}원(+5%) 이상이고 20일선 위면 나머지 절반을 추가하세요. 손절가 ${fmt(Math.ceil(o.c * 0.93))}원(−7%)에 닿으면 절반 매도. 과거 로켓을 이렇게 사면 큰 손실(−10% 초과)이 0건이었습니다.</dd>` : ''}
         ${o.sig ? `<dt>최근 신호</dt><dd>${md(o.sig.d)} ${o.sig.mark === 'quiet' ? '🌱 조용한 상승' : o.sig.mark === 'diamond' ? '💎 다이아몬드' : o.sig.mark === 'rocket' ? '🚀 로켓' : o.sig.mark === 'reentry' ? '🔁 정배열 복귀' : '★ 골든크로스'}${o.sig.lag ? ` (골든크로스 ${o.sig.lag}일째에 조건 충족)` : ''}${sig ? ` → 지금 <b>${STATE[sig.state].label}</b> · 신호가 대비 ${pctf(sig.ret)} · 고점 대비 ${pctf(sig.dd)}${sig.end ? '' : ` · 다음 장중 <b>🔴 ${fmt(Math.ceil(sig.stop))}원</b> 이하면 비상`}` : o.sig.d === o.d ? ' — 오늘 새로 뜬 신호' : ' (추적 기간 20거래일 지남)'}</dd>` : ''}
       </dl>
       ${track({close: o.c, ...Object.fromEntries(Object.entries(o.ma).map(([k, v]) => [`ma${k}`, v]))})}
@@ -348,7 +349,7 @@
     rest: {name: '쉬어가는 눌림', ic: '💤', rank: 1, why: (r) => `정배열 상승 중 고점 대비 ${r.dd}% 쉬는데, 거래량은 평소의 ${r.pv}배로 줄었어요 — 파는 사람이 적은 ‘쉬는 중’`, past: '과거 20일 평균 +5.0% · 오른 비율 51%'},
     re: {name: '정배열 복귀', ic: '🔁', rank: 0, why: '쉬던 상승 종목이 다시 오르기 시작했어요 (장기 정배열 + 5일선 재돌파)', past: '과거 20일 평균 +4.3% · 오른 비율 53%'},
     cand: {name: '꾸준 상승 후보', ic: '🌿', rank: 2, why: (r) => `최근 60일 +${r.r60}%로 시장 상위 10%, 과열 없이 정배열 유지 중`, past: '꾸준한 상승으로 이어진 비율이 보통의 2.7배'},
-    rocket: {name: '로켓', ic: '🚀', rank: 3, why: (r) => `정배열 종목에 제대로 된 상승 신호 (거래대금 ${fmt(r.amount_eok)}억)`, past: '과거 20일 평균 +2.6% · 오른 비율 45% · 손절 이유: 로켓의 절반은 4일 안에 −7%를 찍었고, 그런 종목은 4개 중 3개가 −15%보다 더 빠졌습니다'},
+    rocket: {name: '로켓', ic: '🚀', rank: 3, why: (r) => `정배열 종목에 제대로 된 상승 신호 (거래대금 ${fmt(r.amount_eok)}억)`, past: '💡 로켓 뜬 날은 <b>절반만</b> 사고, 5거래일 뒤 +5% 이상·20일선 위면 나머지 절반 추가 (분할 매수가 큰 손실을 가장 잘 막았어요) · 과거 20일 평균 +2.6% · 오른 비율 45% · 손절 이유: 로켓의 절반은 4일 안에 −7%를 찍었고, 그런 종목은 4개 중 3개가 −15%보다 더 빠졌습니다'},
     quiet: {name: '조용한 상승', ic: '🌱', rank: 4, why: '거래는 적지만 🚀와 같은 상승 신호', past: '과거 20일 평균 +2.2% · 오른 비율 45%'},
   };
   const kindOf = (r) => (r.re ? 're' : r.rest ? 'rest' : r.bok ? 'bok' : r.cand ? 'cand' : r.mark === 'rocket' && r.gc ? 'rocket' : r.quiet ? 'quiet' : null);
@@ -422,7 +423,7 @@
     el.innerHTML = `
       ${guide ? `<div class="bguide"><b>👋 이 앱 보는 법</b>
         <ol><li><b>내 종목</b>에 위험 표시(🔴🟠)가 있는지 먼저 봅니다.</li><li><b>상승 조건 점수</b>(7점 만점)가 높은 종목부터 눌러 봅니다. 초록 점이 많을수록 조건을 많이 채운 종목이에요.</li><li>샀다면 💼에 기록하고, 알려 주는 <b>비상 가격</b>을 꼭 지킵니다.</li></ol>
-        <p>원칙: 과열 종목 추격 금지 · 비상 가격에선 기계적으로 정리 · 신호 하나만 믿고 몰빵 금지</p>
+        <p>원칙: 신호 뜬 날은 절반만 사고 오르는 게 확인되면 나머지 · 과열 종목 추격 금지 · 비상 가격에선 기계적으로 정리 · 신호 하나만 믿고 몰빵 금지</p>
         <button class="btn" id="guideok">알겠어요</button></div>` : ''}
       <h2 class="btitle">${md(d)} 브리핑${d === latest ? '' : ' <small>(지난 날짜)</small>'}</h2>
       <section class="bcard"><h3>① 💼 내 종목 점검</h3>${myHtml}</section>
