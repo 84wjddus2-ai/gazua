@@ -59,8 +59,8 @@ const dms = rows.filter((r) => r.dia).sort((a, b) => b.amount_eok - a.amount_eok
 const sg = (mk) => rows.filter((r) => r.sx && r.market === mk).sort((a, b) => b.sx - a.sx).slice(0, 3).map((r) => `${r.name} ${r.sx}배`);
 // 초보자용 짧은 브리핑: 주목(검증된 신호만) · 조심 · 정배열 수
 const best = {};
-const RK = (r) => (r.re ? 0 : r.rest ? 1 : r.bok ? 2 : r.cand ? 3 : r.mark === 'rocket' && r.gc ? 4 : r.quiet ? 5 : 9);
-const IC = ['🔁', '💤', '⚓', '🌿', '🚀', '🌱'];
+const RK = (r) => (r.re ? 0 : r.band ? 6 : r.rest ? 1 : r.bok ? 2 : r.cand ? 3 : r.mark === 'rocket' && r.gc ? 4 : r.quiet ? 5 : 9);
+const IC = ['🔁', '💤', '⚓', '🌿', '🚀', '🌱', '📐'];
 for (const r of rows) { const k = RK(r); if (k < 9 && (!best[r.code] || k < best[r.code].k)) best[r.code] = {r, k}; }
 // 상승 조건 점수(7점 만점) 높은 순: 5점 이상 신호 + 6점 이상 종목
 const sbest = {};

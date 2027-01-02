@@ -268,6 +268,46 @@ def find_rest(P, kdays):
     return out
 
 
+BAND_ST = "밴드 눌림 재출발"   # 📐 정배열 종목이 20일 밴드(고가·저가 평균) 안으로 눌렸다가 밴드 위로 마감
+
+
+def find_band(P, kdays):
+    """📐 밴드 눌림 재출발 (영상 '듀얼 이평 밴드' + 앱 정배열): 정배열(종가>5>20>60>100>200), 60일선 이격도 115% 이하,
+    200일선이 10일 전보다 높음. 직전 3일 중 종가가 밴드 위선(20일 고가 평균) 이하이고 저가가 20일선까지 눌린 날이 있었는데
+    오늘 종가가 밴드 위선 위로 마감. 손절가 = max(밴드 아래선(20일 저가 평균), 종가 −7%). 20일 평균 거래대금 30억 이상, 5일 안 중복 제외.
+    과거(2025~2026): 1,418건 20일 평균 +4.3% · 오른 비율 51% / 손절 규칙 매매 +2.7%, 최악 −17%"""
+    kset, last = set(kdays), kdays[-1]
+    out = []
+    def sma(a, n):
+        r, t = [None] * len(a), 0
+        for j, x in enumerate(a):
+            t += x
+            if j >= n: t -= a[j - n]
+            if j >= n - 1: r[j] = t / n
+        return r
+    for code, (x, p) in P.items():
+        ma, c, days, amt = p["ma"], p["c"], p["days"], p["amt"]
+        if len(c) < 220:
+            continue
+        bh, bl = sma(p["h"], 20), sma(p["l"], 20)
+        lastk = -99
+        for i in range(210, len(days)):
+            if days[i] > last:
+                break
+            if days[i] not in kset or sum(amt[i - 19:i + 1]) / 20 < 30e8:
+                continue
+            m = [ma[n][i] for n in s.MA_LIST]
+            if None in m or ma[200][i - 10] is None or not (c[i] > m[0] > m[1] > m[2] > m[3] > m[4]):
+                continue
+            if c[i] / m[2] * 100 > 115 or m[4] <= ma[200][i - 10] or c[i] <= bh[i]:
+                continue
+            if not any(c[k] <= bh[k] and p["l"][k] <= ma[20][k] for k in range(i - 3, i)) or i - lastk <= 5:
+                continue
+            lastk = i
+            out.append(dict(code=code, x=x, p=p, i=i, flag=dict(band=1, bstop=round(max(bl[i], c[i] * 0.93)))))
+    return out
+
+
 SCORE_ST = "상승 조건 상위"   # 🏆 7가지 상승 조건 중 6개 이상
 SCORE_NAMES = ["정배열", "과열 아님", "20일선 상승", "일목 삼역호전", "최근 60일 상위 20% 강세", "거래량 경고 없음", "최근 5일 골든크로스"]
 
@@ -566,14 +606,14 @@ def patch_gcross(P, kdays, sectors, known):
     cby_month, cd_count = {}, {}
     for g in find_cand(P, kdays):
         cby_month.setdefault(g["p"]["days"][g["i"]][:6], []).append(g)
-    lby_month, rest_count, top_count, bc_count, bk_count, sc_count = {}, {}, {}, {}, {}, {}
+    lby_month, rest_count, top_count, bc_count, bk_count, sc_count, band_count = {}, {}, {}, {}, {}, {}, {}
     bcs, bks = find_bottom(P, kdays)
     cut80 = rs_cut(P, kdays)
     scs = find_score(P, kdays, cut80)
     bok_at = {}                                  # 종목별 저점 확인 날짜 인덱스 (뒤이은 상승 신호 표시용)
     for g in bks:
         bok_at.setdefault(g["code"], []).append((g["i"], g["flag"]["blow"]))
-    for st_, cnt_, gs_ in ((REST_ST, rest_count, find_rest(P, kdays)), (TOP_ST, top_count, find_top(P, kdays)),
+    for st_, cnt_, gs_ in ((BAND_ST, band_count, find_band(P, kdays)), (REST_ST, rest_count, find_rest(P, kdays)), (TOP_ST, top_count, find_top(P, kdays)),
                            (BOT_ST, bc_count, bcs), (BOK_ST, bk_count, bks), (SCORE_ST, sc_count, scs)):
         for g in gs_:
             lby_month.setdefault(g["p"]["days"][g["i"]][:6], []).append((st_, cnt_, g))
@@ -602,9 +642,9 @@ def patch_gcross(P, kdays, sectors, known):
     for ym in sorted({d[:6] for d in kdays}):
         f = jd / f"{ym[:4]}-{ym[4:]}.json"
         rows = json.loads(f.read_text(encoding="utf-8"))["rows"] if f.exists() else []
-        rows = [r for r in rows if r["status"] not in (GC, QUIET, DIA, SURGE_ST, RE_ST, CAND_ST, REST_ST, TOP_ST, BOT_ST, BOK_ST, SCORE_ST) and not r.get("follow")]
+        rows = [r for r in rows if r["status"] not in (GC, QUIET, DIA, SURGE_ST, RE_ST, CAND_ST, REST_ST, TOP_ST, BOT_ST, BOK_ST, SCORE_ST, BAND_ST) and not r.get("follow")]
         for r in rows:
-            for k in ("gc", "crown", "rocket", "mark", "gclag", "disp", "quiet", "qlag", "dia", "vx", "res", "sx", "srank", "schg", "re", "cand", "r60", "rest", "pv", "dd", "topx", "bc", "blow", "bhi", "bvx", "bdiv", "bok", "bfrom", "sc", "ck"):
+            for k in ("gc", "crown", "rocket", "mark", "gclag", "disp", "quiet", "qlag", "dia", "vx", "res", "sx", "srank", "schg", "re", "cand", "r60", "rest", "pv", "dd", "band", "bstop", "topx", "bc", "blow", "bhi", "bvx", "bdiv", "bok", "bfrom", "sc", "ck"):
                 r.pop(k, None)
         by = {}
         for r in rows:
@@ -773,7 +813,7 @@ def patch_gcross(P, kdays, sectors, known):
             by.setdefault((D, g["code"]), []).append(row)
         for r in rows:                         # 신호·관심 목록 행에 일목균형표 위치
             r.pop("ichi", None); r.pop("sy", None)
-            if r.get("gc") or r.get("quiet") or r.get("re") or r.get("rest") or r.get("cand") or r.get("dia") or r.get("bok") or r.get("sc"):
+            if r.get("gc") or r.get("quiet") or r.get("re") or r.get("rest") or r.get("band") or r.get("cand") or r.get("dia") or r.get("bok") or r.get("sc"):
                 pp = P.get(r["code"])
                 k = pp and pp[1].get("_idx", {}).get(r["date"].replace("-", ""))
                 ic = ichimoku(pp[1], k) if k is not None and pp else None
@@ -798,7 +838,7 @@ def patch_gcross(P, kdays, sectors, known):
     have_days = {x["d"] for x in days}
     for x in days:
         x["gc"], x["rk"], x["qt"], x["dm"], x["re"], x["cd"] = gc_count.get(x["d"], 0), rk_count.get(x["d"], 0), qt_count.get(x["d"], 0), dm_count.get(x["d"], 0), re_count.get(x["d"], 0), cd_count.get(x["d"], 0)
-        x["rs"], x["tp"] = rest_count.get(x["d"], 0), top_count.get(x["d"], 0)
+        x["rs"], x["tp"], x["bd"] = rest_count.get(x["d"], 0), top_count.get(x["d"], 0), band_count.get(x["d"], 0)
         x["bc"], x["bk"], x["sc"] = bc_count.get(x["d"], 0), bk_count.get(x["d"], 0), sc_count.get(x["d"], 0)
     for D in sorted((set(gc_count) | set(qt_count) | set(dm_count)) - have_days):
         days.append(dict(d=D, scanned=None, al=0, nr=0, n2=0, sh=0, t=0, names=[], gc=gc_count.get(D, 0),
